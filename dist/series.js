@@ -37,7 +37,7 @@ globalThis.MoyeSeries=(()=>{
    const info=analyze(book.title);if(!valid(info.key))continue;
    if(book.groupId&&groups.some(g=>g.id===book.groupId)){
     const old=placed.get(info.key);
-    if(old&&old!==book.groupId)ambiguous.add(info.key);
+    if((old&&old!==book.groupId)||(names.has(info.key)&&names.get(info.key).id!==book.groupId))ambiguous.add(info.key);
     placed.set(info.key,book.groupId);continue;
    }
    if(book.sample)continue;

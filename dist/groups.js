@@ -42,8 +42,9 @@ function prepareGroupRestore(data,imported){
    if(!g){g={id:merged.some(g=>g.id===raw.id)?newGroupId():raw.id,name,added:Number(raw.added)||0};merged.push(g)}if(Number.isSafeInteger(raw.shelfOrder))g.shelfOrder=raw.shelfOrder;mapping.set(raw.id,g.id);
   }if(merged.length>200)throw Error('恢复后分组数量超过 200 个');
  }
- imported.forEach((b,i)=>{
-  if(data.groups===undefined&&!Object.prototype.hasOwnProperty.call(data.books[i],'groupId'))b.groupId=books.find(old=>old.id===b.id)?.groupId||'';
+ const rawById=new Map(data.books.map(row=>[row.id,row]));
+ imported.forEach(b=>{
+  if(data.groups===undefined&&!Object.prototype.hasOwnProperty.call(rawById.get(b.id)||{},'groupId'))b.groupId=books.find(old=>old.id===b.id)?.groupId||'';
   else b.groupId=mapping.get(b.groupId)||(merged.some(g=>g.id===b.groupId)?b.groupId:'');
  });return merged;
 }

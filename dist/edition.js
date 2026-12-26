@@ -121,8 +121,9 @@ function renderStats(){
  const show=k=>$('#dayDetail').textContent=k+'　'+duration(log[k]||0);
  show(today);$('.heat-grid').onclick=e=>{if(e.target.dataset.day)show(e.target.dataset.day)};
 }
-let voice=null,serial=0;
+let voice=null,serial=0,voicePending=false,voiceEpoch=0;
 function stopVoice(){
+ voiceEpoch++;voicePending=false;
  if(voice){
   if(window.MoyeAndroid&&window.moyeNativeToken)MoyeAndroid.silence(window.moyeNativeToken);
   else window.speechSynthesis?.cancel();
@@ -138,7 +139,13 @@ function speakNext(){
   stopVoice();
   if(book&&book.chapter+1<book.chapters.length){
    const target=book.chapter+1;
-   goChapter(target).then(()=>{if(active===book&&active.chapter===target&&!restoring&&!document.hidden&&!isRich()&&!voice)startVoice()});
+   const loading=goChapter(target),ticket=voiceEpoch;
+   voicePending=true;$('#listen').textContent='停止';
+   loading.then(()=>{
+    if(ticket!==voiceEpoch)return;
+    voicePending=false;$('#listen').textContent='朗读';
+    if(active===book&&active.chapter===target&&!restoring&&!document.hidden&&!isRich()&&!voice)startVoice();
+   },()=>{if(ticket===voiceEpoch)stopVoice()});
   }else toast('本书朗读完毕');
   return;
  }
@@ -178,7 +185,7 @@ function startVoice(){
  voice={queue,index:0};$('#listen').textContent='停止';speakNext();
 }
 document.getElementById('listen').onclick=()=>{
- if(voice){stopVoice();return}
+ if(voice||voicePending){stopVoice();return}
  window.speechSynthesis?.getVoices();
  modal('离线朗读',rangeControl('rate','语速',.6,1.8,.1)+'<p class="hint">从当前可见句子开始，自动接读下一章。使用系统离线中文语音，切到后台时停止。</p><button class="primary" id="speakNow">开始朗读</button>');
  $('#speakNow').onclick=()=>{$('#dialog').close();startVoice()};

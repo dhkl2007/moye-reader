@@ -16,7 +16,8 @@ async function exportProgress(){
  }catch{toast('未能导出进度，请稍后重试')}
 }
 async function restoreProgress(data){
- if(!Array.isArray(data.books))throw Error('无效的进度');
+ if(!Array.isArray(data.books)||data.books.some(s=>!s||typeof s.id!=='string'||!s.id.trim())||
+    new Set(data.books.map(s=>s.id)).size!==data.books.length)throw Error('无效的进度');
  const byId=new Map(books.map(b=>[b.id,b])),updates=[];
  for(const state of data.books){
   const b=byId.get(state?.id);
@@ -41,13 +42,13 @@ async function restoreProgress(data){
   for(const b of updates)tx.objectStore('readingState').put(readingState(b));
   for(const g of merged)tx.objectStore('groups').put(g);
  });
- groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';view='shelf';render();
+ groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';query='';sort='manual';filter='all';view='shelf';render();
  const missing=data.books.length-updates.length;
  modal('进度已恢复','<p>已匹配 '+updates.length+' 本书。</p>'+(missing?'<p>另有 '+missing+' 本未匹配，请先导入相同的原文件，再恢复这份进度备份。</p>':''));
 }
-function checkBackupSize(){
+function checkBackupSize(actualBytes){
  const total=books.reduce((n,b)=>n+(b.sourceBytes||b.original?.data?.length||0),0);
- if(total>=100*1024*1024){
+ if(actualBytes===undefined?total>=100*1024*1024:actualBytes>100*1024*1024){
   modal('完整备份可能过大','<p>完整 JSON 上限为 100 MiB。请保留原书文件，并单独导出进度、书签、分组和阅读足迹。</p><button class="primary" id="onlyProgress">导出进度</button>');
   return false;
  }

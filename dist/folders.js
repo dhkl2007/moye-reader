@@ -94,7 +94,7 @@ function showChoices(list,checked=true){
 }
 function wireMove(list,smart=false){
  const dest=$('#foldDest'),go=$('#foldSave');
- const selected=()=>Array.from(document.querySelectorAll('.choose-book input:checked'),x=>list[Number(x.value)].id);
+ const selected=()=>Array.from(document.querySelectorAll('.choose-book:not([hidden]) input:checked'),x=>list[Number(x.value)].id);
  function update(){
   $('#foldNameRow').hidden=dest.value!=='@new';
   const n=selected().length;go.textContent=(smart?'确认分组':'确认移动')+' · '+n+' 本';go.disabled=!n;
@@ -127,10 +127,14 @@ function smartReview(){
 function addBooks(){
  const id=currentFolder(),items=books.filter(b=>groupOf(b)!==id).sort(shelfCompare);
  if(!items.length){modal('添加书籍','<p>其他位置没有可添加的书。你可以从本机导入。</p>');return}
- modal('添加到「'+folderName(id)+'」',`<p class="hint">确认后，所选书籍会从原位置移到目标分组。</p><input class="text-field" id="pickSearch" placeholder="搜索书名或作者"><div class="pick-list" id="folderChoices">${showChoices(items,false)}</div>${destinationField(id,'',false)}${foldFooter('确认移动')}`);
+ modal('添加到「'+folderName(id)+'」',`<p class="hint">确认后所选书籍移到目标分组。搜索时取消勾选被隐藏的书。</p><input class="text-field" id="pickSearch" placeholder="搜索书名或作者"><div class="pick-list" id="folderChoices">${showChoices(items,false)}</div>${destinationField(id,'',false)}${foldFooter('确认移动')}`);
  $('#pickSearch').oninput=e=>{
   const key=MoyeSeries.compact(e.target.value);
-  document.querySelectorAll('.choose-book').forEach((el,i)=>el.hidden=!MoyeSeries.compact(items[i].title+items[i].author).includes(key));
+  document.querySelectorAll('.choose-book').forEach((el,i)=>{
+   el.hidden=!MoyeSeries.compact(items[i].title+items[i].author).includes(key);
+   if(el.hidden)el.querySelector('input').checked=false;
+  });
+  $('#folderChoices').dispatchEvent(new Event('change'));
  };
  wireMove(items);
 }
@@ -138,16 +142,16 @@ function addBooks(){
 // Drag the handle, or use the step controls. Only a save action commits a new order.
 function arrange(folders=false){
  const id=currentFolder();
- const list=folders?sortedGroups():groupBooks().filter(b=>!query.trim()||MoyeSeries.compact(b.title+b.author).includes(MoyeSeries.compact(query)));
+ const list=folders?sortedGroups():visibleBooks();
  const globalSearch=!folders&&!id&&!!query.trim();
- if(!list.length){modal('整理书籍','<p>这里没有待整理的书。</p>'+(id?'<button class="primary" data-fold="add">从其他位置添加</button>':''));return}
- const canSort=folders||!query.trim();
+ if(!list.length){modal('整理书籍','<p>当前列表没有待整理的书。</p>'+(id&&!query.trim()&&filter==='all'?'<button class="primary" data-fold="add">从其他位置添加</button>':''));return}
+ const canSort=folders||(!query.trim()&&filter==='all');
  const rows=list.map((b,i)=>`<div class="order-row" data-idx="${i}">
  ${canSort?'<button class="handle" aria-label="拖动排序">⠿</button>':''}
  <label>${folders?'':'<input type="checkbox" value="'+i+'">'}<span>${esc(folders?b.name:b.title)}${globalSearch?'<small>'+esc(folderName(groupOf(b)))+'</small>':''}</span></label>
  ${canSort?'<button data-step="-1" aria-label="上移">↑</button><button data-step="1" aria-label="下移">↓</button>':''}</div>`).join('');
  modal(folders?'分组排序':globalSearch?'整理搜索结果':'整理 · '+folderName(id),
- `<p class="hint">${canSort?'拖动左侧手柄或点箭头调整先后，保存后生效。':''}${folders?'':'勾选书籍可以批量移动。'}</p>
+ `<p class="hint">${canSort?'拖动左侧手柄或点箭头调整先后，保存后生效。':'当前仅列出筛选结果，清除搜索和筛选后可调整顺序。'}${folders?'':'勾选书籍可以批量移动。'}</p>
  ${folders?'':'<div class="pick-head"><button id="pickAll">全选</button><span id="picked">已选 0 本</span></div>'}
  <div id="folderChoices" class="pick-list order-list">${rows}</div>
  <div id="moveFields" hidden>${folders?'':destinationField(id?'':'@new','',true)}</div>
@@ -164,11 +168,11 @@ function arrange(folders=false){
    $('#moveFields').hidden=!count;
    $('#foldNameRow').hidden=$('#foldDest').value!=='@new';
   }
-  go.textContent=count?'确认移动 · '+count+' 本':'保存顺序';
-  go.disabled=!count&&(!canSort||!dirty());
+  go.textContent=count?'确认移动 · '+count+' 本':canSort?'保存顺序':'请选择书籍';
+  const changed=dirty();go.disabled=!count&&(!canSort||!changed);
   for(const btn of box.querySelectorAll('[data-step],.handle'))btn.disabled=count>0;
-  for(const check of box.querySelectorAll('input'))check.disabled=dirty();
-  if(!folders)$('#pickAll').disabled=dirty();
+  for(const check of box.querySelectorAll('input'))check.disabled=changed;
+  if(!folders)$('#pickAll').disabled=changed;
   if(canSort){
    box.firstElementChild.querySelector('[data-step="-1"]').disabled=true;
    box.lastElementChild.querySelector('[data-step="1"]').disabled=true;

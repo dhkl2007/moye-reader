@@ -13,9 +13,9 @@ app=(d/'app.js').read_text(encoding='utf8').replace("if('serviceWorker' in navig
 index=(d/'index.html').read_text(encoding='utf8')
 fixtures={e:base64.b64encode(('\ufeff' if e=='utf-16le' else '').encode(e)+'第一章 编码\n正文。\n第二章 结束\n尾声。'.encode(e)).decode() for e in ['utf-16le','gb18030']}
 stamp=str(time.time_ns())
-for name in ['groups','turn','performance','edition','folders','demo']:
+for name in ['groups','turn','performance','edition','folders','cross','demo']:
  script='' if name=='demo' else '<script>const encodingFixtures='+json.dumps(fixtures)+'</script><script src="'+name+'-test.js"></script>'
- (d/(name+'-app.js')).write_text(app.replace('moye-reader','qa-'+name+('-'+stamp if name=='folders' else '')).replace('moye-initialized','qa-init-'+name).replace('moye-prefs','qa-settings-'+name),encoding='utf8')
+ (d/(name+'-app.js')).write_text(app.replace('moye-reader','qa-'+name+('-'+stamp if name in ('folders','cross') else '')).replace('moye-initialized','qa-init-'+name).replace('moye-prefs','qa-settings-'+name),encoding='utf8')
  (d/(name+'.html')).write_text(index.replace('src="app.js"','src="'+name+'-app.js"').replace('</body>',script+'</body>'),encoding='utf8')
 func=app[app.index('function openDB()'):app.index('// Three formatted')].replace("indexedDB.open('moye-reader',4)","indexedDB.open(migrationName,4)")
 body=(here/'migration-test.js').read_text(encoding='utf8')
@@ -24,7 +24,7 @@ body=(here/'migration-test.js').read_text(encoding='utf8')
 <script>
 const frame=document.querySelector('iframe'),out=document.querySelector('#out');
 async function run(){
- for(const [name,button,result] of [['importers','run','output'],['rich-test','run','output'],['migration','run','out'],['groups','runGroups','groupResults'],['folders','','result21'],['turn','runTurnTests','turnResult'],['edition','','report'],['performance','runPerformance','performanceResult']]){
+ for(const [name,button,result] of [['importers','run','output'],['rich-test','run','output'],['migration','run','out'],['groups','runGroups','groupResults'],['folders','','result21'],['cross','','crossResult'],['turn','runTurnTests','turnResult'],['edition','','report'],['performance','runPerformance','performanceResult']]){
   let start=Date.now(),clicked=false;
   await new Promise(r=>{frame.onload=r;frame.src=name+'.html'});
   const d=frame.contentDocument;

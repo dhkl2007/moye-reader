@@ -56,13 +56,21 @@ async function stageText(file,mode){
  finally{worker?.terminate()}
 }
 async function publishStage(book,old){
+ if(!book.textKey?.startsWith('\0moye:')||book.textKey===old?.textKey||!book.chapters.length)throw Error('无效的暂存章节');
  try{
   await new Promise((ok,bad)=>{
    const tx=db.transaction(['books','readingState','textChapters'],'readwrite');
    tx.oncomplete=ok;tx.onabort=()=>bad(tx.error||Error('写入失败'));
-   if(old)tx.objectStore('textChapters').delete(textRange(old.textKey||old.id));
-   tx.objectStore('books')[old?'put':'add'](book);
-   tx.objectStore('readingState').delete(book.id);
+   // writeBatch assigns contiguous integer indices. Check inside the publishing
+   // transaction so a missing batch cannot replace a readable book.
+   const rows=tx.objectStore('textChapters'),n=book.chapters.length;
+   const count=rows.count(IDBKeyRange.bound([book.textKey,0],[book.textKey,n-1]));
+   count.onsuccess=()=>{
+    if(count.result!==n){tx.abort();return}
+    if(old)rows.delete(textRange(old.textKey||old.id));
+    tx.objectStore('books')[old?'put':'add'](book);
+    tx.objectStore('readingState').delete(book.id);
+   };
   });
   clearTextCache();
  }catch(e){await discardStage(book.textKey);throw e}
