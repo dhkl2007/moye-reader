@@ -112,7 +112,7 @@ public final class MainActivity extends Activity {
                 intent.setType(imageOnly ? "image/*" : "*/*");
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivityForResult(Intent.createChooser(intent, imageOnly ? "选择封面或背景图片" : "选择书籍或备份文件"), PICK_FILES); }
+                try { startActivityForResult(Intent.createChooser(intent, imageOnly ? "选择封面或背景图片" : "选择书籍、字体或备份文件"), PICK_FILES); }
                 catch (Exception e) { fileCallback.onReceiveValue(null); fileCallback=null; message("未找到文件选择器"); }
                 return true;
             }
@@ -136,6 +136,22 @@ public final class MainActivity extends Activity {
     private void message(String text) { runOnUiThread(() -> Toast.makeText(this,text,Toast.LENGTH_LONG).show()); }
 
     public final class BackupBridge {
+        @JavascriptInterface public void readingDisplay(String token,boolean full,int brightness) {
+            if(!bridgeToken.equals(token))return;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                android.view.WindowManager.LayoutParams lp=getWindow().getAttributes();
+                float level=brightness<=0?-1f:Math.max(0.04f,Math.min(1f,brightness/100f));
+                if(lp.screenBrightness!=level){lp.screenBrightness=level;getWindow().setAttributes(lp);}
+                if(android.os.Build.VERSION.SDK_INT>=30){
+                    android.view.WindowInsetsController controller=getWindow().getInsetsController();
+                    if(controller!=null){
+                        if(full){controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);controller.hide(WindowInsets.Type.systemBars());}
+                        else controller.show(WindowInsets.Type.systemBars());
+                    }
+                }else getWindow().getDecorView().setSystemUiVisibility(full?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:View.SYSTEM_UI_FLAG_VISIBLE);
+            });
+        }
         @JavascriptInterface public void speak(String token,String id,String body,float rate) {
             if(bridgeToken.equals(token))runOnUiThread(() -> narrator.speak(id,body,rate));
         }
@@ -205,7 +221,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         webView.evaluateJavascript("(()=>{if(window.moyeVolumeBack?.())return 'handled';const d=document.querySelector('#dialog');if(d&&d.open){d.close();return 'handled'}const r=document.querySelector('#reader');if(r&&!r.hidden){closeReader();return 'handled'}if(typeof view!=='undefined'&&view!=='shelf'){view='shelf';render();return 'handled'}if(typeof currentFolder==='function'&&view==='shelf'&&currentFolder()){enterFolder('');return 'handled'}return 'exit'})()", result -> {if("\"exit\"".equals(result))finish();});
     }
-    @Override protected void onPause(){narrator.stop();webView.evaluateJavascript("window.stopVoice?.();if(typeof saveProgress==='function')saveProgress();",null);webView.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(webView!=null)webView.onResume();}
+    @Override protected void onPause(){narrator.stop();webView.evaluateJavascript("window.moyePause26?.();window.stopVoice?.();if(typeof saveProgress==='function')saveProgress();",null);webView.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(webView!=null){webView.onResume();webView.evaluateJavascript("window.moyeResume26?.()",null);}}
     @Override protected void onDestroy(){narrator.close();if(fileCallback!=null)fileCallback.onReceiveValue(null);webView.removeJavascriptInterface("MoyeAndroid");webView.destroy();super.onDestroy();}
 }

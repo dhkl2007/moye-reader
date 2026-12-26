@@ -15,7 +15,7 @@ build=root/'build';shutil.rmtree(build,ignore_errors=True);build.mkdir()
 assets=build/'assets';shutil.copytree(web,assets/'www')
 # Native APK has its own stable local origin and doesn't use a service worker.
 app=assets/'www/app.js';s=app.read_text(encoding='utf-8');s=s.replace("if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})",'')
-s=s.replace('v2.5.1 · Web APP','v2.5.1 · Android').replace('当前浏览器','本应用').replace('此浏览器','本应用').replace('本版不提供在线书源或云端同步','本版内置离线资源，不提供在线书源或云端同步')
+s=s.replace('v2.6.1 · Web APP','v2.6.1 · Android').replace('当前浏览器','本应用').replace('此浏览器','本应用').replace('本版不提供在线书源或云端同步','本版内置离线资源，不提供在线书源或云端同步')
 app.write_text(s,encoding='utf-8')
 index=assets/'www/index.html';s=index.read_text(encoding='utf-8').replace('<script src="app.js"></script>','<script src="app.js"></script><script src="native-bridge.js"></script>');index.write_text(s,encoding='utf-8')
 shutil.copy2(root/'assets/native-bridge.js',assets/'www/native-bridge.js')

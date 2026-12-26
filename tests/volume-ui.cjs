@@ -212,5 +212,48 @@ async function setup(){
   await add('a','导出测试');render();initShelf();let file;window.MoyeAndroid={exportLocal:(token,name,data)=>file={name,data}}
   tap('hub25');tap('batch24');tap('savePart');await pause();assert(JSON.parse(file.data).books.length===1);tap('cancel');tap('open');await pause();tap('quote25');fill('#memo25','摘录一');tap('saveNote25');tap('back');tap('hub25');tap('notes25');tap('md25');await pause();assert(file.name.endsWith('.md')&&file.data.includes('摘录一'))
  })
+ await run('沉浸亮度和退出恢复',async()=>{
+  const calls=[];window.MoyeAndroid={readingDisplay:(t,full,brightness)=>calls.push([full,brightness])}
+  await add('a','书');render();initShelf();tap('open');await pause();tap('reading');x('[data-k="immersive"]').click();fill('[data-k="light"]','38');tap('readSave');await pause();assert(x('.reader header').hidden&&calls.at(-1)[1]===38)
+  window.moyePause26();assert(calls.at(-1)[1]===0);window.moyeResume26();assert(calls.at(-1)[0]);tap('back');assert(calls.at(-1)[1]===0)
+ })
+ await run('位置回溯与备份还原',async()=>{
+  const a=await add('a','旅行',{chapters:[{title:'春',text:'甲'},{title:'夏',text:'乙'}]});render();initShelf();tap('open');await pause();tap('next');await pause();tap('history26');tap('past26');await pause();assert(a.chapter===0);tap('back');const data=await backupData();assert(data.appearance.state.desk.trail.length>=2);tap('hub25');tap('history26',1);tap('clear26');tap('cancel');await restoreBackup(jsonFile(data));tap('hub25');tap('history26',1);assert(x('[data-a="past26"]'))
+ })
+ await run('自动翻页跨章与休眠暂停',async()=>{
+  const a=await add('a','旅行',{chapters:[{title:'春',text:'甲'},{title:'夏',text:'乙'}]});render();initShelf();tap('open');await pause();tap('reading');fill('[data-k="seconds"]','3');tap('readSave');await pause();tap('assistant26');tap('auto26')
+  await new Promise(ok=>setTimeout(ok,3250));assert(a.chapter===1);window.moyePause26();assert(x('[data-a="auto26"]').textContent!=='停止自动')
+ })
+ await run('双页与卷曲网格、夜间切换',async()=>{
+  await add('a','旅行');render();initShelf();const c=x('.chapter');Object.defineProperties(c,{clientWidth:{value:800},clientHeight:{value:410},scrollWidth:{value:2400}})
+  Range.prototype.getBoundingClientRect=()=>({left:10,top:10,right:20,bottom:30});Element.prototype.animate=()=>({cancel(){}});tap('open');await pause();assert(c.classList.contains('dual26')&&c.style.columnWidth==='356px')
+  c.getBoundingClientRect=()=>({left:0,top:0,width:800,height:410});c.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:760,clientY:100}));assert(x('.mesh26')?.children.length===10);tap('assistant26');tap('night26');assert(window.shelf23.backup(false).state.read.paper==='dark')
+ })
+ await run('预读下卷且不修改下卷进度',async()=>{
+  const a=await add('a','旅途 第1卷'),b=await add('b','旅途 第2卷');let seen=0;const old=getTextChapter;getTextChapter=async(x,i)=>{if(x===b)seen++;return old(x,i)}
+  render();initShelf();[...shelf.querySelectorAll('.open')].find(el=>el.title===a.title).click();await pause();assert(seen===1&&b.ratio===.3);tap('next');await pause();assert(seen===1&&b.ratio===0)
+ })
+ await run('自动滚屏与夜间设置持久化',async()=>{
+  await add('a','旅行');render();initShelf();tap('open');await pause();const c=x('.chapter');Object.defineProperty(c,'scrollHeight',{value:2000});tap('reading');fill('[data-k="flow"]','scroll');fill('[data-k="speed"]','90');tap('readSave');await pause();tap('assistant26');tap('auto26');await new Promise(ok=>setTimeout(ok,300));assert(c.scrollTop>0);window.moyePause26();const n=c.scrollTop;await pause();assert(c.scrollTop===n)
+ })
+ await run('翻回已读卷再从历史定位',async()=>{
+  const a=await add('a','花园 第1卷'),b=await add('b','花园 第2卷');render();initShelf();[...shelf.querySelectorAll('.open')].find(el=>el.title===a.title).click();await pause();tap('next');await pause();tap('prev');await pause();assert(a.done);tap('history26');tap('past26');await pause();assert(x('#nowVol').textContent==='第2卷'&&a.done)
+ })
+ await run('沉浸退出和自动暂停',async()=>{
+  await add('a','晨光');render();initShelf();tap('open');await pause();tap('reading');x('[data-k="immersive"]').click();tap('readSave');await pause();tap('exitFull26');assert(!x('.reader header').hidden);tap('assistant26');tap('auto26');assert(!x('.auto26').hidden);tap('stop26');assert(x('.auto26').hidden)
+ })
+ await run('无效自动间隔拒绝还原',async()=>{
+  await add('a','晨光');render();initShelf();const data=await backupData();data.appearance.state.read.seconds=0;data.books[0].title='损坏';await restoreBackup(jsonFile(data));assert(books[0].title==='晨光')
+ })
+ await run('旧版阅读偏好迁移补齐默认设置',async()=>{
+  await add('a','旧书');render();initShelf();const data=await backupData()
+  for(const k of ['seconds','dual','light','strict','rest','immersive','preload','speed'])delete data.appearance.state.read[k]
+  data.appearance.state.read.size=24;await restoreBackup(jsonFile(data));const r=window.shelf23.backup(true).state.read;assert(r.size===24&&r.seconds===20&&r.preload&&r.light===0)
+ })
+ await run('休息提醒打断自动阅读',async()=>{
+  let pulse;const orig=window.setInterval;window.setInterval=(fn,ms)=>{if(ms===1000)pulse=fn;return orig(fn,ms)}
+  await add('a','假日');render();initShelf();tap('open');await pause();tap('reading');fill('[data-k="rest"]','5');tap('readSave');await pause()
+  let now=Date.now();Date.now=()=>now;for(let i=0;i<302;i++){now+=1000;pulse()}assert(x('dialog').open&&x('dialog').textContent.includes('休息一下'))
+ })
  console.log({passes,failed});process.exitCode=failed?1:0
 })();
