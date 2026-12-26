@@ -1,0 +1,18 @@
+# Signing and local build artifacts
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*password*
+.env
+.env.*
+local.properties
+*.apk
+*.idsig
+node_modules/
+.gradle/
+build/
+output/
+outputs/
+__pycache__/
