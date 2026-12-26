@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 300" fill="none">
+<defs>
+ <linearGradient id="a" x2="0" y2="1"><stop stop-color="#789b91"/><stop offset="1" stop-color="#e6eddb"/></linearGradient>
+ <linearGradient id="b" x2="0.25" y2="1"><stop stop-color="#366c65"/><stop offset="1" stop-color="#9ab5a5"/></linearGradient>
+</defs>
+<circle cx="436" cy="89" r="44" fill="#e39166"/>
+<path fill="url(#a)" d="M22 238L105 190 150 195 225 158 249 159 302 130 353 158 386 147 434 166 528 99 543 103 582 78 624 101V300H0Z"/>
+<path fill="url(#b)" d="M0 282L112 226 183 231 285 179 312 171 335 180 374 170 440 199 486 185 505 160 565 136 624 89V300H0Z"/>
+<path fill="#34635c" opacity=".75" d="M102 300L270 233 311 235 349 217 412 222 523 188 620 137V302Z"/>
+<path fill="#204d47" d="M276 300Q374 277 415 256L452 265 543 216 578 215 628 171V300Z"/>
+<g stroke="#37534b" stroke-linecap="round" stroke-width="1.8"><path d="M289 104q9 1 13 7 4-11 15-13m-55-19q6 1 10 5 5-8 11-9m31-15q6 0 9 4 3-7 10-8"/></g>
+<g fill="#fff" opacity=".58"><path d="M398 131h103l-32-3h-26zM188 204l105-4 76 4zM345 240l145-8-46 6zM327 119l60-2 55 2z"/></g></svg>
