@@ -1,6 +1,6 @@
 /* Text extraction for chapter mode; original source retained for isolated rich rendering. */
 'use strict';
-window.MoyeImport = (() => {
+globalThis.MoyeImport = (() => {
   const formats = {txt:'TXT',epub:'EPUB',md:'Markdown',markdown:'Markdown',html:'HTML',htm:'HTML',xhtml:'HTML'};
   class ImportError extends Error {}
   const fail = message => { throw new ImportError(message); };
@@ -156,6 +156,10 @@ window.MoyeImport = (() => {
   async function parseFile(file,parseText,options={}) {
     const ext=file.name.split('.').pop().toLowerCase(),format=formats[ext];if(!format)fail('支持 EPUB、TXT、Markdown 和 HTML 文件');
     if(file.size>20*1024*1024)fail('单本文件不能超过 20 MB');
+    if(format==='TXT'&&!options.inWorker&&typeof Worker!=='undefined'){
+      let worker;try{worker=new Worker('txt-worker.js')}catch{/* Older WebViews retain the compatible foreground path. */}
+      if(worker)return new Promise((resolve,reject)=>{const finish=()=>{clearTimeout(timer);worker.terminate()};const timer=setTimeout(()=>{finish();reject(new ImportError('文本后台解析超时，请重试'))},120000);worker.onmessage=({data})=>{finish();data.error?reject(new ImportError(data.error)):resolve(data.book)};worker.onerror=()=>{finish();reject(new ImportError('无法启动后台文本解析，请重新打开应用后重试'))};worker.postMessage({file,mode:options.mode})});
+    }
     const mode=['auto','main','all'].includes(options.mode)?options.mode:'auto';const buffer=await file.arrayBuffer(),fallback=file.name.replace(/\.[^.]+$/,'');let result;
     if(ext==='epub')result=await epub(buffer,fallback,mode);
     else{const text=decode(buffer);if(format==='HTML')result=html(text,fallback,mode);else if(format==='Markdown')result=markdown(text,fallback,mode);else result={title:fallback,chapters:MoyeChapters.plain(text,mode)};result={...result,title:result.title||fallback,author:'本地导入',format}}

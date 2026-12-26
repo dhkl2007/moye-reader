@@ -1,6 +1,6 @@
 /* Independent chapter inference. Trusted structural headings outrank text heuristics. */
 'use strict';
-window.MoyeChapters = (() => {
+globalThis.MoyeChapters = (() => {
   const normalize=s=>String(s).normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'').trim();
   const numeral='[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟萬億亿]+';
   function candidate(raw) {
