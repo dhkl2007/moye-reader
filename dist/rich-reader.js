@@ -62,7 +62,7 @@ async function zipLoader(bytes) {
   };
 }
 
-export async function createReader(host, source, {title,onLocation,onError,onNotice,onKey,onDocument}={}) {
+export async function createReader(host, source, {title,onLocation,onError,onNotice,onKey,onDocument,gesturePreferences,onTurn}={}) {
   let book,closed=false,renderer,position=null;
   const bytes=fromBase64(source.data);
   if(source.type==='epub'){
@@ -90,6 +90,10 @@ export async function createReader(host, source, {title,onLocation,onError,onNot
   renderer.setAttribute('aria-label','原书图文阅读区域');
   if(fixed)renderer.setAttribute('zoom','fit-page');
   else {renderer.setAttribute('flow','paginated');renderer.setAttribute('max-column-count','1');renderer.setAttribute('max-inline-size','760px');renderer.setAttribute('gap','8%');renderer.setAttribute('margin','20px')}
+  const gestureDocs=new Set();let lastFlow;if(onTurn)renderer.setAttribute('manual-touch','');
+  const updateMotion=p=>{renderer.toggleAttribute('animated',p?.pageAnimation!=='none'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)};
+  const updateTouch=()=>{for(const doc of gestureDocs){if(!doc.defaultView?.frameElement?.isConnected){gestureDocs.delete(doc);continue}doc.documentElement.style.touchAction=gesturePreferences?.().readingFlow==='scroll'||fixed&&renderer.getAttribute('zoom')!=='fit-page'?'auto':'pan-y pinch-zoom'}};
+  const unbindHost=onTurn&&globalThis.MoyeTurns?MoyeTurns.bind(host,{turn:onTurn,preferences:gesturePreferences,bounds:()=>host.getBoundingClientRect(),selection:()=>[...gestureDocs].map(doc=>doc.getSelection()).find(s=>s&&!s.isCollapsed)||document.getSelection(),enabled:()=>!closed&&gesturePreferences?.().readingFlow!=='scroll'&&(!fixed||renderer.getAttribute('zoom')==='fit-page')&&!document.querySelector('#dialog')?.open}):null;
   const toc=[];
   function flatten(items,depth=0){for(const item of items||[]){if(item.href)toc.push({title:item.label||'未命名章节',href:item.href,depth});flatten(item.subitems,depth+1)}}flatten(book.toc);
   if(!toc.length)book.sections.forEach((s,i)=>{if(s.linear!=='no')toc.push({title:book.sections.length===1?title:'第 '+(i+1)+' 节',href:s.id,depth:0})});
@@ -101,6 +105,12 @@ export async function createReader(host, source, {title,onLocation,onError,onNot
   async function safe(action){try{if(!closed)await action()}catch(e){if(!closed)onError?.(e.message||'无法显示此页')}}
   renderer.addEventListener('load',({detail:{doc,index}})=>{
     onDocument?.(doc,index);
+    if(onTurn&&globalThis.MoyeTurns){
+      gestureDocs.add(doc);updateTouch();
+      MoyeTurns.bind(doc,{turn:onTurn,preferences:gesturePreferences,enabled:()=>gesturePreferences?.().readingFlow!=='scroll'&&!closed&&(!fixed||renderer.getAttribute('zoom')==='fit-page')&&!document.querySelector('#dialog')?.open,
+        bounds:()=>host.getBoundingClientRect(),selection:()=>doc.getSelection(),
+        point:e=>{const frame=doc.defaultView.frameElement,rect=frame.getBoundingClientRect();return {x:rect.left+e.clientX*rect.width/frame.clientWidth,y:rect.top+e.clientY*rect.height/frame.clientHeight}}});
+    }
     doc.addEventListener('click',event=>{
       const a=event.target.closest?.('a');if(!a)return;event.preventDefault();const href=a.getAttribute('href')||a.getAttributeNS('http://www.w3.org/1999/xlink','href');
       if(!href){onNotice?.('外部链接未启用');return}
@@ -125,8 +135,8 @@ export async function createReader(host, source, {title,onLocation,onError,onNot
       if(dest&&dest.index>=0)await renderer.goTo(dest);
     }),
     next:()=>safe(()=>renderer.next()),prev:()=>safe(()=>renderer.prev()),
-    style:p=>{if(!fixed)renderer.setStyles(`body { font-size: ${p.size}px; line-height: ${p.line}; } img, svg { max-width: 100%; }`);},
-    zoom:value=>{if(fixed)renderer.setAttribute('zoom',value)},
-    destroy:()=>{closed=true;try{renderer.destroy()}catch{}renderer.remove();book.destroy?.();host.replaceChildren()}
+    style:p=>{updateMotion(p);if(p.readingFlow!==lastFlow){lastFlow=p.readingFlow;if(fixed)renderer.setAttribute('zoom',p.readingFlow==='scroll'?'fit-width':'fit-page');else renderer.setAttribute('flow',p.readingFlow==='scroll'?'scrolled':'paginated');updateTouch()}if(!fixed)renderer.setStyles(`body { font-size: ${p.size}px; line-height: ${p.line}; } img, svg { max-width: 100%; }`);},
+    zoom:value=>{if(fixed){renderer.setAttribute('zoom',value);updateTouch()}},
+    destroy:()=>{closed=true;unbindHost?.();gestureDocs.clear();try{renderer.destroy()}catch{}renderer.remove();book.destroy?.();host.replaceChildren()}
   };
 }
