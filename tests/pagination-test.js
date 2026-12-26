@@ -21,9 +21,20 @@
   test('翻到下一页',Math.abs(c.scrollLeft-width)<3)
   test('纸张动画',!!x('.leaf')||matchMedia('(prefers-reduced-motion: reduce)').matches)
   await wait(()=>!x('.leaf'))
+  const drag24=(k,x)=>{const e=new Event('touch'+k,{bubbles:true,cancelable:true});e.touches=e.changedTouches=[{clientX:x,clientY:180}];c.dispatchEvent(e)}
+  drag24('start',300);drag24('move',190);drag24('end',295);await frame()
+  test('中途取消',Math.abs(c.scrollLeft-width)<3&&!x('.leaf'))
+  drag24('start',300);drag24('move',160);drag24('end',120);await wait(()=>!x('.leaf'))
+  test('跟手提交',Math.abs(c.scrollLeft-width*2)<3)
+  const saved24=books.find(b=>b.title==='云边 第1卷').anchor24
+  test('正文位置',saved24&&saved24.row>=0)
   const fill=(e,t)=>{e.value=t;e.dispatchEvent(new Event('input'))}
   tap('reading');fill(x('[data-k="size"]'),'26');tap('readSave');await frame()
   test('字号变化重排',Math.abs(c.scrollLeft%c.clientWidth)<2&&c.scrollLeft>0)
+  const p24=c.querySelectorAll('p')[saved24.row],r24=document.createRange()
+  r24.setStart(p24.firstChild,saved24.offset);r24.setEnd(p24.firstChild,saved24.offset+1)
+  const rect24=r24.getBoundingClientRect()
+  test('字号变化后原字仍可见',rect24.left>=rect.left&&rect24.right<=rect.right)
   tap('toc');tap('searchSeries');fill(x('#needle'),'槐树');tap('searchRun');await wait(()=>x('.hit'));tap('result');await wait(()=>x('.chapter mark'));await frame()
   test('跨卷搜索',x('.chapter mark').textContent==='槐树'&&x('#nowVol').textContent==='第2卷')
   tap('prev');await wait(()=>x('#nowVol').textContent==='第1卷');await frame()
@@ -53,6 +64,11 @@
   await wait(()=>window.shelf23.backup(true).images.filter(([k])=>k.startsWith(b.id+'#')).length===2)
   const m=new Map(window.shelf23.backup(true).images)
   test('分卷封面不同',m.get(b.id+'#0')!==m.get(b.id+'#1'))
+  find('云海合集').click();await wait(()=>x('.inline24 img')?.naturalWidth>0);await frame()
+  test('正文插图',x('.inline24 img').naturalHeight===450)
+  tap('zoom24');await frame();tap('scale24');test('插图放大',x('#lens24 img').style.transform.includes('scale(2)'));tap('cancel')
+  tap('reading');x('[data-k="illustrated"]').click();tap('readSave');await frame();await frame()
+  test('关闭插图',!x('.inline24'));tap('back');await frame()
   const data=await backupData();await restoreBackup(new File([JSON.stringify(data)],'sum.json'));await frame()
   test('完整备份恢复图片',new Map(window.shelf23.backup(true).images).get(b.id+'#1')===m.get(b.id+'#1'))
   log.textContent+=n+' 项全部通过'

@@ -117,5 +117,66 @@ async function setup(){
   tap('bookmark');await pause();assert(books[0].marks.length===2);tap('classic');await wait(()=>active);assert(shelf.host.hidden)
   closeReader();assert(!shelf.host.hidden)
  })
+ await run('确认移入连点',async()=>{
+ await add('a','原书');render();initShelf();tap('info');tap('askTrash');tap('recycle');tap('recycle');await pause();const data=await backupData();console.log('trash',recycled.length,'backup',data.books.length,'db',(await dbOp('readonly',s=>s.getAll(),'books')).length);assert(data.books.length===1,'重复ID')
+ })
+ await run('恢复连点',async()=>{
+ await add('a','原书');render();initShelf();await recycleBook('a');tap('tools');tap('trash');tap('recover');tap('recover');await pause();console.log('books',books.length);assert(books.length===1,'重复书')
+ })
+ await run('双击撤销',async()=>{
+ await add('a','原书');render();initShelf();const g=await saveGroupName('测试');await relocate(['a'],g.id);await recycleBook('a');tap('tools');tap('undo');tap('undo');await pause();console.log(books[0]?.groupId,shelfHistory.length);assert(books[0]&&!books[0].groupId||shelfHistory.length===2,'少了一步')
+ })
+ await run('回收站重导同一文件',async()=>{
+ const f=new File(['第一章 山\n青山绿水。'],'青山.txt');await importFiles([f]);const id=books[0].id;books[0].ratio=.71;await recycleBook(id);await importFiles([f]);assert(!books.length&&recycled.length===1);await recycleBook(id,true);assert((await readBooks())[0].ratio===.71)
+ })
+ await run('快速连续移入回收站',async()=>{
+ await add('a','原书');await Promise.allSettled([recycleBook('a'),recycleBook('a')]);const data=await backupData();assert(data.books.length===1,'备份里有'+data.books.length+'本相同ID')
+ })
+ await run('快速切书后退出',async()=>{
+ await add('a','第一本');await add('b','第二本');render();initShelf();tap('open',0);tap('open',1);await pause();assert(x('.chapter').textContent.includes('原来'));moyeVolumeBack();await pause();assert(x('.reader').hidden)
+ })
+ await run('还原无壁纸备份',async()=>{
+ await add('a','原书');const old=await backupData(),changed=JSON.parse(JSON.stringify(old));changed.appearance.images.push(['wall','data:image/jpeg;base64,YWJj']);await restoreBackup(jsonFile(changed));assert(window.shelf23.backup(true).images.length===1);await restoreBackup(jsonFile(old));assert(window.shelf23.backup(true).images.length===0,'壁纸仍在')
+ })
+ await run('连续还原同一备份',async()=>{
+ await add('a','原书');const data=await backupData();for(let i=0;i<3;i++)await restoreBackup(jsonFile(data));assert(books.length===1&&books[0].marks.length===1)
+ })
+ await run('超出控件范围的字号',async()=>{
+ await add('a','原书');const data=await backupData();data.appearance.state.read.size=99;await restoreBackup(jsonFile(data));assert(window.shelf23.backup(true).state.read.size!==99,'接受了99号字')
+ })
+ await run('备份防重复',async()=>{const b=await add('a','原书');books.push(b);let caught=false;try{await backupData()}catch{caught=true}assert(caught)})
+ await run('全架间断和重卷报告',async()=>{
+  for(const [i,n] of [1,3,3].entries())await add('a'+i,'远途 第'+n+'卷')
+  render();initShelf();tap('tools');tap('audit24');assert(x('dialog').textContent.includes('疑缺第 2 卷')&&x('dialog').textContent.includes('重复'));tap('issue24');assert(x('#label'))
+ })
+ await run('大书架按批展示且全局可搜',async()=>{
+  const a=await add('a','底本');for(let n=0;n<165;n++)books.push({...a,id:'n'+n,title:'压力样本'+n})
+  render();initShelf();assert(shelf.querySelectorAll('.book').length===80);tap('more24');assert(shelf.querySelectorAll('.book').length===160);fill('#search','压力样本164');assert(shelf.querySelectorAll('.book').length===1)
+ })
+ await run('字符锚点存储与完整恢复',async()=>{
+  const b=await add('a','冬日');b.anchor24={chapter:0,row:0,offset:3,ratio:b.ratio};await saveState(b);const data=await backupData();await restoreBackup(jsonFile(data));assert(books[0].anchor24?.offset===3)
+ })
+ await run('交错操作不会误报成功',async()=>{
+  await add('a','一');await add('b','二');const results=await Promise.allSettled([recycleBook('a'),recycleBook('b')]);assert(results[1].status==='rejected'&&books.length===1&&recycled.length===1)
+ })
+ await run('备份等待回收操作完成',async()=>{
+  await add('a','一');const task=recycleBook('a'),data=await backupData();await task;assert(data.books.length===1&&data.books[0].trashedAt>0)
+ })
+ await run('插图跳过损坏图片与双指缩放',async()=>{
+  const b=await add('a','图册');URL.createObjectURL=()=> 'blob:test';URL.revokeObjectURL=()=>{}
+  b.gallery=[{chapter:0,href:'1',blob:async()=>{throw Error('损坏')}},{chapter:0,href:'1',blob:async()=>new Blob(['test'])}]
+  render();initShelf();tap('open');await wait(()=>x('.inline24'));await pause();tap('zoom24');const box=x('#lens24')
+  const pinch=d=>({touches:[{clientX:0,clientY:0},{clientX:d,clientY:0}],preventDefault(){}})
+  box.ontouchstart(pinch(40));box.ontouchmove(pinch(120));assert(box.firstChild.style.transform.includes('scale(3)'));tap('cancel');tap('back')
+ })
+ await run('插图加载时退出',async()=>{
+  const b=await add('a','图册');let finish;b.gallery=[{chapter:0,href:'1',blob:()=>new Promise(ok=>finish=ok)}]
+  render();initShelf();tap('open');await wait(()=>finish);moyeVolumeBack();finish(new Blob(['test']));await pause();assert(x('.reader').hidden&&!x('.inline24'))
+ })
+ await run('20 MiB 导入、末章进度与完整恢复',async()=>{
+ const f=new File(['第一章 初始\n'+'山河依旧。\n'.repeat(1310700)+'\n第二章 结尾\n终点标志。'],'压力.txt')
+ await importFiles([f]);books=await readBooks();const b=books[0];b.chapter=b.chapters.length-1;b.ratio=.65;await saveState(b)
+ const data=await backupData();await recycleBook(b.id);await restoreBackup(jsonFile(data));assert(books[0].ratio===.65&&books[0].chapter===b.chapter&&(await getTextChapter(books[0],b.chapter)).text.includes('终点标志'))
+ })
  console.log({passes,failed});process.exitCode=failed?1:0
 })();

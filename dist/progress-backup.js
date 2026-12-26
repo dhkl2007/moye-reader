@@ -2,7 +2,7 @@
 // Recover progress independently from book contents. A new import can be matched by original file ID.
 function progressData(){
  return {format:'moye-progress-v2',exportedAt:new Date().toISOString(),groups,activity:readLog(),
-  books:books.map(b=>({...readingState(b),count:b.chapters.length}))};
+  books:checkedRows(books).map(b=>({...readingState(b),count:b.chapters.length}))};
 }
 async function exportProgress(){
  try{
@@ -31,7 +31,7 @@ async function restoreProgress(data){
    return {chapter:idx,ratio:offset-idx};
   };
   const marks=(Array.isArray(state.marks)?state.marks:[]).filter(m=>Number.isFinite(m?.time)).map(m=>({...pos(m),time:m.time,rich:b.original?validRichPosition(m.rich):undefined}));
-  updates.push({...b,shelfOrder:Number.isSafeInteger(state.shelfOrder)?state.shelfOrder:b.shelfOrder,...pos(state),marks,done:!!state.done,groupId:typeof state.groupId==='string'?state.groupId:'',
+  updates.push({...b,shelfOrder:Number.isSafeInteger(state.shelfOrder)?state.shelfOrder:b.shelfOrder,...pos(state),anchor24:validAnchor24(state),marks,done:!!state.done,groupId:typeof state.groupId==='string'?state.groupId:'',
     lastRead:Number.isFinite(state.lastRead)?state.lastRead:0,readerMode:b.original&&state.readerMode==='original'?'original':'text',
     richPosition:b.original?validRichPosition(state.richPosition):undefined});
  }

@@ -1,6 +1,19 @@
 'use strict';
 // The original chapter store retains ownership of soft-deleted books.
 let recycled=[],shelfHistory=[];
+let pendingShelf=null
+function onceShelf(fn){
+ return function(...args){
+  if(pendingShelf){
+   if(pendingShelf.operation===fn&&pendingShelf.args.length===args.length&&args.every((a,i)=>a===pendingShelf.args[i]))return pendingShelf
+   return Promise.reject(Error('正在整理，请稍后再试'))
+  }
+  pendingShelf=Promise.resolve().then(()=>fn(...args)).finally(()=>pendingShelf=null)
+  pendingShelf.operation=fn;pendingShelf.args=args
+  return pendingShelf
+ }
+}
+for(const name of ['recycleBook','undoShelf','purgeBook'])window[name]=onceShelf(window[name])
 function snapshotShelf(){
  return {groups:groups.map(g=>({...g})),rows:[...books,...recycled].map(b=>({id:b.id,groupId:b.groupId||'',shelfOrder:b.shelfOrder,trashedAt:b.trashedAt||0}))};
 }
