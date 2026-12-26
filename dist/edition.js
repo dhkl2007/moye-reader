@@ -99,7 +99,7 @@ function mergeStats(data){
 let lastTick=Date.now(),lastAction=lastTick;
 function readingPulse(){
  const now=Date.now(),seconds=(now-lastTick)/1000;lastTick=now;
- if(!active||document.hidden||$('#dialog').open||seconds<=0||seconds>15||(!voice&&now-lastAction>120000))return;
+ if((!active&&!window.shelf23?.reading?.())||document.hidden||$('#dialog').open||seconds<=0||seconds>15||(!voice&&now-lastAction>120000))return;
  const k=dayKey(),log=readLog();log[k]=Math.min(86400,(log[k]||0)+seconds);
  try{localStorage.setItem(logKey,JSON.stringify(log))}catch{}
 }

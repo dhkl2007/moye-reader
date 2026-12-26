@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
-        webView.evaluateJavascript("(()=>{if(window.moyeVolumeBack?.())return 'handled';const d=document.querySelector('#dialog');if(d&&d.open){d.close();return 'handled'}const r=document.querySelector('#reader');if(r&&!r.hidden){closeReader();return 'handled'}if(typeof currentFolder==='function'&&view==='shelf'&&currentFolder()){enterFolder('');return 'handled'}return 'exit'})()", result -> {if("\"exit\"".equals(result))finish();});
+        webView.evaluateJavascript("(()=>{if(window.moyeVolumeBack?.())return 'handled';const d=document.querySelector('#dialog');if(d&&d.open){d.close();return 'handled'}const r=document.querySelector('#reader');if(r&&!r.hidden){closeReader();return 'handled'}if(typeof view!=='undefined'&&view!=='shelf'){view='shelf';render();return 'handled'}if(typeof currentFolder==='function'&&view==='shelf'&&currentFolder()){enterFolder('');return 'handled'}return 'exit'})()", result -> {if("\"exit\"".equals(result))finish();});
     }
     @Override protected void onPause(){narrator.stop();webView.evaluateJavascript("window.stopVoice?.();if(typeof saveProgress==='function')saveProgress();",null);webView.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(webView!=null)webView.onResume();}

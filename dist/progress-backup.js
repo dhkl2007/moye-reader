@@ -6,7 +6,7 @@ function progressData(){
 }
 async function exportProgress(){
  try{
-  const json=JSON.stringify(progressData());
+  const json=JSON.stringify({...progressData(),appearance:await window.shelf23?.backup(false)});if(new Blob([json]).size>100*1024*1024)throw Error();
   if(window.MoyeAndroid){
    if(!window.moyeNativeToken)throw Error();
    MoyeAndroid.saveBackup(window.moyeNativeToken,json);return;
@@ -35,19 +35,19 @@ async function restoreProgress(data){
     lastRead:Number.isFinite(state.lastRead)?state.lastRead:0,readerMode:b.original&&state.readerMode==='original'?'original':'text',
     richPosition:b.original?validRichPosition(state.richPosition):undefined});
  }
- const merged=prepareGroupRestore(data,updates);
+ const merged=prepareGroupRestore(data,updates);const extra=await window.shelf23?.prepare(data,merged,updates);
  await new Promise((ok,bad)=>{
-  const tx=db.transaction(['readingState','groups'],'readwrite');
+  const tx=db.transaction(extra?['readingState','groups','appearance']:['readingState','groups'],'readwrite');
   tx.oncomplete=ok;tx.onabort=()=>bad(tx.error);
-  for(const b of updates)tx.objectStore('readingState').put(readingState(b));
+  if(extra)extra.write(tx);for(const b of updates)tx.objectStore('readingState').put(readingState(b));
   for(const g of merged)tx.objectStore('groups').put(g);
  });
- groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';query='';sort='manual';filter='all';view='shelf';render();
+ extra?.commit();shelfHistory=[];groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';query='';sort='manual';filter='all';view='shelf';render();
  const missing=data.books.length-updates.length;
  modal('进度已恢复','<p>已匹配 '+updates.length+' 本书。</p>'+(missing?'<p>另有 '+missing+' 本未匹配，请先导入相同的原文件，再恢复这份进度备份。</p>':''));
 }
 function checkBackupSize(actualBytes){
- const total=books.reduce((n,b)=>n+(b.sourceBytes||b.original?.data?.length||0),0);
+ const total=[...books,...recycled].reduce((n,b)=>n+(b.sourceBytes||b.original?.data?.length||0),0);
  if(actualBytes===undefined?total>=100*1024*1024:actualBytes>100*1024*1024){
   modal('完整备份可能过大','<p>完整 JSON 上限为 100 MiB。请保留原书文件，并单独导出进度、书签、分组和阅读足迹。</p><button class="primary" id="onlyProgress">导出进度</button>');
   return false;

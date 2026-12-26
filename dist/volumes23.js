@@ -186,7 +186,7 @@ function start(host){
  const btn=(a,t,c='',v='')=>'<button type="button" data-a="'+a+'" class="'+c+'" data-v="'+h(v)+'">'+h(t)+'</button>'
  const modes={gallery:'画廊',wood:'实体',compact:'紧凑',list:'列表'}
  const defaults={mode:'gallery',cols:0,ratio:'2/3',radius:8,gap:16,shadow:2,lines:2,progress:'both',pos:'right',size:12,color:'#183f36',opacity:94,bg:'paper',folder:'quad',guard:'free',lite:false,short:true}
- const readDefaults={size:21,line:1.85,weight:400,font:'serif',indent:2,margin:22,space:0,paragraph:.7,paper:'cream',header:true,foot:true,flip:'both',left:28,right:72}
+ const readDefaults={flow:'pages',motion:'curl',continuous:true,watch:true,zones:'prev,menu,next,prev,menu,next,prev,menu,next',size:21,line:1.85,weight:400,font:'serif',indent:2,margin:22,space:0,paragraph:.7,paper:'cream',header:true,foot:true,flip:'both',left:28,right:72}
  const fresh=()=>({style:{...defaults},by:{},meta:{},order:{},custom:{},read:{...readDefaults},themes:{},albums:{}})
  let state=fresh(),db,library=[],folders=[],scope='',term='',list=[],all=[],current,notice,timer,saveTimer,importing=false,editing,images=[],chosen,photo,cache=new Map(),urls=[],scanCache=new WeakMap(),artCache=new Map(),ready=false
  const key=id=>'k'+id
@@ -202,9 +202,9 @@ function start(host){
  const group=b=>b.groupId?'g'+b.groupId:''
  const groupLabel=()=>folders.find(g=>g.id===scope)?.name||'全部藏书'
  const getStyle=()=>({...defaults,...state.style,...state.by[key(scope)]})
- const localDB=()=>new Promise((ok,bad)=>{const r=indexedDB.open(real?'moye-appearance-22':'moye-try-22',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)})
+
  function storeDB(id,value){return new Promise((ok,bad)=>{if(!db)return bad(Error('浏览器未允许持久保存'))
-  const tx=db.transaction('data',value===undefined?'readonly':'readwrite'),s=tx.objectStore('data')
+  const tx=db.transaction('appearance',value===undefined?'readonly':'readwrite'),s=tx.objectStore('appearance')
   const req=value===undefined?s.get(id):value===null?s.delete(id):s.put(value,id)
   tx.oncomplete=()=>ok(req.result);tx.onabort=()=>bad(tx.error||Error('写入失败'))
  })}
@@ -226,7 +226,7 @@ function start(host){
  function cover(b,s){
   const unread=!b.done&&!b.lastRead&&!b.chapter&&!b.ratio
   const start=E.locate(cuts(b),b.chapter||0,b.chapters.length).start
-  let src=cache.get(b.id+'#'+start)||cache.get(b.id)
+  let src=(meta(b).manual?cache.get(b.id):null)||cache.get(b.id+'#'+start)||cache.get(b.id)
   if(s.guard==='series'&&unread)src=''
   return {src:src||art(b),blur:s.guard==='blur'&&unread&&!!src}
  }
@@ -242,7 +242,7 @@ function start(host){
  }
  function getBooks(){
   let set=scope.startsWith('a')?new Set(state.albums[key(scope)]?.ids||[]):null
-  const subset=library.filter(b=>set?set.has(b.id):!scope||group(b)===scope)
+  const subset=library.filter(b=>set?set.has(b.id):group(b)===scope)
   const order=state.order[key(scope)],rank=new Map((order||[]).map((id,i)=>[id,i]))
   const infos=new Map(subset.map(b=>[b,parsed(b)]))
   subset.sort((a,b)=>{
@@ -271,28 +271,34 @@ function start(host){
   const s=getStyle(),wrap=q('.wrap'),page=q('.page')
   page.style.backgroundColor=({paper:'#f6f5ee',white:'#fcfcfb',mint:'#e6efe9',wood:'#e7d8c5',gradient:'#f4eee5'})[s.bg]||'#f6f5ee'
   page.style.backgroundImage=s.bg==='gradient'?'linear-gradient(140deg,#dbeae0,#faf5e7 50%,#efe2d7)':s.bg==='wood'?'repeating-linear-gradient(2deg,#a0633510 0px,transparent 4px,transparent 11px)':s.bg==='photo'&&cache.get('wall')?'linear-gradient(#fff9,#fff9),url('+cache.get('wall')+')':'none'
-  wrap.innerHTML='<div class="row between"><div class="row"><span class="seal">墨</span><div><b class="brand">墨页 · 卷架</b><br><small>MOYE　2.2</small></div></div><div class="row">'+(real?btn('home','旧书架'):btn('file','＋ 导入','primary'))+btn('settings','外观')+'</div></div>'+
-  '<section class="hero"><div class="row between"><h1>'+h(groupLabel())+'</h1>'+btn('album',scope.startsWith('a')?'编辑合订本':'＋ 合订本','bare')+'</div><div class="row between"><span class="dim">'+all.length+' 本 · '+all.filter(b=>b.done).length+' 本读完</span>'+(scope?btn('scope','← 全部藏书','bare'):btn('reading','阅读偏好','bare'))+'</div></section>'+
-  (!scope&&folders.length?'<div class="folders">'+folders.map(f=>folderHTML(f,s)).join('')+'</div>':'')+
-  '<div class="row"><input id="search" class="grow" type="text" placeholder="搜索书名、作者或卷数" value="'+h(term)+'">'+(scope?btn('sort','卷序'):btn('resume','继续阅读'))+'</div>'+
-  '<div class="pills">'+Object.keys(modes).map(k=>btn('mode',modes[k],s.mode===k?'on':'',k)).join('')+'</div><div class="audit"></div><div class="grid"></div>'+
-  (!real?'<p class="dim">独立体验版 · 仅在本机处理。导入的书只在本次打开期间可用。'+(db?'设置和封面保存在本浏览器。':'此环境仅临时保存设置。')+'</p>':'')
-  q('#search').oninput=e=>{term=e.target.value;grid()}
+  wrap.innerHTML=top23(s)
+  q('#search').oninput=e=>{term=e.target.value;sync23()}
+  q('#status23').onchange=e=>{status23=e.target.value;sync23()}
+  q('#status23').value=status23
+  if(q('#sorting')){q('#sorting').value=sorting;q('#sorting').onchange=e=>{sorting=e.target.value;sync23()}}
+
+
+
+
+
   grid()
  }
  function grid(){
   if(!q('.grid'))return
   const s=getStyle(),el=q('.grid');el.className='grid '+s.mode+(s.ratio==='auto'?' natural':'')
   vars(el,s,el.clientWidth)
-  list=all.filter(b=>[b.title,b.author,parsed(b).series,parsed(b).label,parsed(b).sub].join(' ').toLowerCase().includes(term.trim().toLowerCase()))
+  list=scope.startsWith('a')?all.filter(b=>status23==='all'||(status23==='done'?b.done:b.lastRead&&!b.done)).filter(b=>[b.title,b.author,parsed(b).series,parsed(b).label,parsed(b).sub].join(' ').toLowerCase().includes(term.trim().toLowerCase())):host.ordered()
   const series=new Set(all.map(b=>parsed(b).series))
   const report=E.audit(all.map(parsed)),notes=[report.gaps.length?'可能缺卷 '+report.gaps.join('、'):'',report.duplicates.length?'可能重复 '+report.duplicates.join('、'):''].filter(Boolean)
   q('.audit').innerHTML=scope&&series.size===1&&notes.length?'<p class="hint">'+h(notes.join('　'))+'</p>':''
   el.innerHTML=list.map((b,i)=>{
    const p=parsed(b),pr=progress(b),short=s.short&&scope&&series.size===1&&p.label
-   return '<div class="book"><button class="open" data-a="open" data-v="'+i+'" title="'+h(b.title)+'" aria-label="'+h(b.title)+'">'+pic(b,s)+'<span class="cap"><span class="meta">'+(s.lines?'<span class="title">'+h(short?p.sub||p.label:p.series)+'</span>':'')+(s.mode==='list'?'<span class="sub">'+h(b.author||'本地书籍')+' · '+b.chapters.length+' 章</span>':'')+(!short&&p.sub?'<span class="sub">'+h(p.sub)+'</span>':'')+'</span>'+(s.progress==='off'?'':'<span class="progress">'+(s.progress!=='number'?'<span class="bar"><i style="width:'+pr+'%"></i></span>':'')+(s.progress!=='bar'?pr+'%':'')+'</span>')+'</span></button>'+btn('info','•••','bare more',i)+'</div>'
+   return '<div class="book"><button class="open" data-a="open" data-v="'+i+'" title="'+h(b.title)+'" aria-label="'+h(b.title)+'">'+pic(b,s)+'<span class="cap"><span class="meta">' + (!scope&&term&&b.groupId?'<small>'+h(folders.find(f=>f.id===group(b))?.name)+'</small>':'')+''+(s.lines?'<span class="title">'+h(short?p.sub||p.label:p.series)+'</span>':'')+(s.mode==='list'?'<span class="sub">'+h(b.author||'本地书籍')+' · '+b.chapters.length+' 章</span>':'')+(!short&&p.sub?'<span class="sub">'+h(p.sub)+'</span>':'')+'</span>'+(s.progress==='off'?'':'<span class="progress">'+(s.progress!=='number'?'<span class="bar"><i style="width:'+pr+'%"></i></span>':'')+(s.progress!=='bar'?pr+'%':'')+'</span>')+'</span></button>'+btn('info','•••','bare more',i)+'</div>'
   }).join('')||'<div class="empty">暂时没有匹配的书籍</div>'
   qa('.book').forEach(el=>{const o=el.querySelector('.open'),m=el.querySelector('.more');m.setAttribute('aria-label','编辑 '+o.title);})
+  if(!scope&&q('.folders'))q('.folders').hidden=!!term.trim()
+  if(q('#status23'))q('#status23').options[0].text=scope?'全部':term.trim()?'全架搜索':'未分组'
+  if(!list.length)el.innerHTML='<p class="empty" style="grid-column:1/-1">'+(!scope&&!term&&!all.length?'书都在上面的分组里':'没有匹配的书籍')+'</p>'
  }
 
  function fields(o,defs){
@@ -339,12 +345,12 @@ function start(host){
  }
  function reading(){
   draft={...readDefaults,...state.read}
-  panel('阅读偏好','<div class="sample"><p>月光洒在静静的海面，远方的灯塔亮了起来。</p><p>他翻开下一卷。</p></div>'+fields(draft,[['font','字体',{serif:'宋体 / 衬线',kai:'楷体（需系统支持）','sans-serif':'黑体 / 无衬线'}],['size','字号',14,36],['weight','字重',300,800,100],['line','行距',1.2,2.6,.1],['space','字距',0,5,.25],['indent','首行缩进',0,4,.5],['paragraph','段间距',0,2,.1],['margin','页边距',8,54,2],['paper','纸张',{cream:'米色',mint:'豆绿',white:'纯白',dark:'夜间'}],['header','显示卷章','check'],['foot','阅读进度','check'],['flip','翻页手势',{both:'点按与横滑',tap:'仅点按',swipe:'仅横滑',none:'仅滚动'}],['left','左区结束 %',10,42],['right','右区开始 %',58,90]])+'<small>适用于卷架文字阅读，中央区域显示菜单。</small>'+btn('readSave','应用排版','primary'))
+  panel('阅读偏好','<div class="sample"><p>月光洒在静静的海面，远方的灯塔亮了起来。</p><p>他翻开下一卷。</p></div>'+fields(draft,[['flow','阅读方式',{pages:'按页阅读',scroll:'上下滚动'}],['motion','翻页效果',{curl:'纸张翻页',slide:'滑动',off:'关闭'}],['continuous','自动跨卷','check'],['watch','时钟与电量','check'],['font','字体',{serif:'宋体 / 衬线',kai:'楷体（需系统支持）','sans-serif':'黑体 / 无衬线'}],['size','字号',14,36],['weight','字重',300,800,100],['line','行距',1.2,2.6,.1],['space','字距',0,5,.25],['indent','首行缩进',0,4,.5],['paragraph','段间距',0,2,.1],['margin','页边距',8,54,2],['paper','纸张',{cream:'米色',mint:'豆绿',white:'纯白',dark:'夜间'}],['header','显示卷章','check'],['foot','阅读进度','check'],['flip','翻页手势',{both:'点按与横滑',tap:'仅点按',swipe:'仅横滑',none:'仅滚动'}],['left','左区结束 %',10,42],['right','右区开始 %',58,90]])+'<small>九宫格触控 · 正中央保留菜单入口。分页下仅滚动手势会自动切回上下滚动。</small><div class="zones">'+draft.zones.split(',').map((z,j)=>'<select aria-label="触控区域 '+(j+1)+'" '+(j===4?'disabled':'')+'>'+Object.entries({prev:'上一页',next:'下一页',menu:'菜单',toc:'目录',mark:'书签',none:'无动作'}).map(([k,t])=>'<option value="'+k+'" '+(k===z?'selected':'')+'>'+t+'</option>').join('')+'</select>').join('')+'</div>'+btn('readSave','应用排版','primary'))
   bind(draft,()=>font(q('.sample'),draft));font(q('.sample'),draft)
  }
  function album(){
   const a=state.albums[key(scope)],selected=new Set(a?.ids||all.filter(b=>term&&list.includes(b)).map(b=>b.id))
-  panel(a?'编辑合订本':'创建合订本','<input type="text" id="albumTitle" maxlength="48" placeholder="合订本名称" value="'+h(a?.name||'')+'"><small>只保存引用，不会移动、删除或复制原书。可在卷序中手动调整。</small><input type="text" placeholder="筛选书名" id="filter">'+library.map((b,i)=>'<label class="choice"><input type="checkbox" value="'+i+'" '+(selected.has(b.id)?'checked':'')+'> '+h(b.title)+'</label>').join('')+'<div class="row">'+(a?btn('dissolve','解散合订本'):'')+btn('albumSave','保存','primary grow')+'</div>')
+  panel(a?'编辑合订本':'创建合订本','<input type="text" id="albumTitle" maxlength="48" placeholder="合订本名称" value="'+h(a?.name||'')+'"><small>只保存引用，不会移动、删除或复制原书。可在卷序中手动调整。</small><input type="text" placeholder="筛选书名" id="filter">'+library.map((b,i)=>'<label class="choice"><input type="checkbox" value="'+i+'" '+(selected.has(b.id)?'checked':'')+'> '+h(b.title)+'</label>').join('')+'<div class="row">'+(a?btn('splitAlbum','解散合订本'):'')+btn('albumSave','保存','primary grow')+'</div>')
   q('#filter').oninput=e=>qa('.choice').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()))
  }
  let ordering
@@ -353,10 +359,10 @@ function start(host){
  }
  function info(b){
   editing=b;const p=parsed(b)
-  panel('管理书籍','<div class="row"><div style="width:90px"><img width="90" alt="" src="'+h(cover(b,{guard:'free'}).src)+'"></div><div class="grow"><b>'+h(b.title)+'</b><p class="dim">'+h(b.author||'本地书籍')+' · '+b.chapters.length+' 章</p></div></div><div class="row">'+btn('gallery','插图与封面')+btn('upload','从相册选择')+btn('resetCover','恢复封面')+'</div>'+
+  panel('管理书籍','<div class="row"><div style="width:90px"><img width="90" alt="" src="'+h(cover(b,getStyle()).src)+'"></div><div class="grow"><b>'+h(b.title)+'</b><p class="dim">'+h(b.author||'本地书籍')+' · '+b.chapters.length+' 章</p></div></div><div class="row">'+btn('gallery','插图与封面')+btn('upload','从相册选择')+btn('resetCover','恢复封面')+'</div>'+
   '<label>系列名<input type="text" id="series" maxlength="150" value="'+h(p.series)+'"></label><label>卷数角标<input type="text" id="label" maxlength="22" value="'+h(p.label)+'"></label><label>副标题<input type="text" id="sub" maxlength="160" value="'+h(p.sub)+'"></label>'+
   '<div class="row">'+btn('metadata','保存书名','primary')+btn('boundaries','分卷管理')+btn('resetMeta','恢复识别')+'</div>'+
-  (real?btn('native','用原阅读器打开（含图文）'):'')+'<small>更名、换封面均只影响卷架。打开插图可能涉及尚未读到的内容。</small>')
+  '<div class="row">'+btn('manageBook','分组与状态')+btn('bookSeries','系列目录')+btn('native','图文与朗读')+btn('askTrash','移入回收站','danger',b.id)+'</div><small>只修改书架信息，原文件保持不变。插图可能含有剧透。</small>')
  }
  let working=[]
  function boundaries(){
@@ -428,14 +434,27 @@ function start(host){
   try{
    for(const b of library.slice()){
     if(getStyle().lite||mount.hidden)break
-    if(cache.has(b.id)||artCache.has(b.id)||!/epub/i.test(b.format))continue
+    if(artCache.has(b.id)||!/epub/i.test(b.format))continue
     artCache.set(b.id,true)
     try{
-     const arr=await galleryFor(b),src=await pick(b,arr)
-     if(src&&!cache.has(b.id)){
-      await savePhoto(b.id,src)
-      if(!dlg().open&&!current&&q('.grid'))grid()
+     const revision=artRevision,arr=await galleryFor(b),cs=cuts(b)
+     const allowed=()=>revision===artRevision&&library.includes(b)&&!mount.hidden
+     async function assign(id,subset){
+      if(!allowed()||cache.has(id)||!subset.length)return
+      const src=await pick(b,subset)
+      if(src&&allowed()&&!cache.has(id)){await savePhoto(id,src);if(!dlg().open&&!current&&q('.grid'))grid()}
      }
+     await assign(b.id,arr)
+     for(let k=0;k<cs.length&&allowed();k++){
+      if(cs[k].label==='卷前')continue
+      const start=cs[k].i,end=cs[k+1]?.i??b.chapters.length
+      if(getStyle().guard!=='free'&&!b.done&&start>(b.chapter||0))continue
+      await assign(b.id+'#'+start,arr.filter(a=>a.chapter>=start&&a.chapter<end))
+     }
+
+
+
+
     }catch{}
    }
   }finally{busyCover=false}
@@ -445,10 +464,10 @@ function start(host){
   images=await galleryFor(b)
   if(!dlg().open||editing!==b)return
   const cs=cuts(b)
-  panel('插图画廊','<p class="dim">选择插图后可预览高清原图、裁剪或设为分卷封面。</p>'+
+  panel('插图画廊','<p class="dim">选择插图可预览、裁剪或设为分卷封面。防剧透开启时仅展示已读部分。</p>'+
    (images.length?'<select id="volumeFilter"><option value="-1">全部插图 · '+images.length+'</option>'+cs.map((c,i)=>'<option value="'+i+'">'+h(c.label)+'</option>').join('')+'</select><div class="gallery"></div>'+btn('morePics','加载更多'):'<p>未找到可读取的插图。可以手选图片，旧版纯文本书也可从原书架重新导入带资源的 EPUB。</p>')+btn('upload','从相册选择'))
   if(images.length){
-   let items,offset
+   if(getStyle().guard!=='free'&&!b.done)images=images.filter(x=>b.lastRead&&x.chapter<=b.chapter);let items,offset
    const refresh=()=>{const k=Number(q('#volumeFilter').value);items=images.map((x,i)=>({x,i})).filter(({x})=>k<0||x.chapter>=cs[k].i&&x.chapter<(cs[k+1]?.i??Infinity));offset=0;q('.gallery').innerHTML='';return more()}
    async function more(){
     const g=q('.gallery'),next=q('[data-a="morePics"]');next.disabled=true
@@ -520,7 +539,7 @@ function start(host){
  }
  function track(){
   clearTimeout(saveTimer)
-  if(!current||loading)return
+  if(!current||loading||paged())return
   const el=scroll(),span=el.scrollHeight-el.clientHeight
   current.ratio=span>0?Math.min(1,Math.max(0,el.scrollTop/span)):0
   footer();saveTimer=setTimeout(()=>{if(current&&!loading)record(current)},240)
@@ -531,8 +550,8 @@ function start(host){
   q('#nowVol').textContent=loc.cut?.label||p.label||'正文'
   q('#nowChapter').textContent=b.chapters[b.chapter].title
   q('#nowVol').title=b.title
-  q('#nowPro').textContent=(loc.cut?'本卷 '+loc.percent+'% · ':'')+'全书 '+progress(b)+'%'
-  q('#nowNum').textContent=(b.chapter+1)+' / '+b.chapters.length+' 节'
+  q('#nowPro').textContent=(loc.cut?'本卷 '+loc.percent+'% · ':'')+'全书 '+progress(b)+'%'+(sequence.length>1?' · 系列 '+seriesProgress(sequence)+'%':'')
+  q('#nowNum').textContent=paged()?(pageNo+1)+' / '+totalPages+' 页':(b.chapter+1)+' / '+b.chapters.length+' 节';updateClock()
  }
  function paper(){
   const r=state.read,reader=q('.reader'),c=scroll()
@@ -541,9 +560,9 @@ function start(host){
   reader.querySelector('header').hidden=!r.header
   reader.querySelector('footer').hidden=!r.foot
   c.style.gridRow='2';reader.querySelector('footer').style.gridRow='3'
-  font(c,r)
+  c.classList.toggle('paged',paged());font(c,r)
  }
- async function open(b,i=b.chapter||0,ratio=b.ratio||0){
+ async function open(b,i=b.chapter||0,ratio=b.ratio||0,hit=null,direction=0,finish=null){
   if(!b)return
   if(i<0){msg('已经是第一节');return}
   if(i>=b.chapters.length){endBook();return}
@@ -553,11 +572,13 @@ function start(host){
   let result
   try{result=real?await host.text(b,i):b.chapters[i]}catch(e){if(ticket===epoch){loading=false;msg('无法读取本章，已保留原进度')}return}
   if(ticket!==epoch)return
+  stopFold();if(direction&&current)fold(direction)
+  if(finish){finish.done=true;finish.ratio=1;record(finish)}
   current=b;b.chapter=i;b.ratio=ratio;b.lastRead=Date.now()
   q('.page').hidden=true;q('.reader').hidden=false;q('.rail').hidden=true
   c.innerHTML='<h2>'+h(result.title||b.chapters[i].title)+'</h2>'+String(result.text||'').split(/\r?\n/).filter(x=>x.trim()).map(x=>'<p>'+h(x.trim())+'</p>').join('')+'<div class="row between" style="margin:25px 0">'+btn('prev','上一节')+btn('next',i+1===b.chapters.length?'读完此书':'下一节')+'</div>'
   paper();footer()
-  requestAnimationFrame(()=>{if(ticket!==epoch)return;c.scrollTop=ratio*Math.max(0,c.scrollHeight-c.clientHeight);loading=false;record(b)})
+  requestAnimationFrame(()=>{if(ticket!==epoch)return;position(ratio);if(hit)findOnPage(hit);loading=false;record(b)})
  }
  function endBook(){
   const b=current;if(!b)return
@@ -565,22 +586,22 @@ function start(host){
   panel('读到末尾了','<p>'+h(b.title)+'</p>'+(next?'<p class="dim">下一本 · '+h(next.title)+'</p>'+btn('continue','标为读完并继续下一本','primary'):'')+btn('done','标为读完并返回书架')+btn('back','返回书架'))
  }
  function back(){
-  epoch++;clearTimeout(saveTimer);if(current)record(current);current=null;loading=false
-  q('.page').hidden=false;q('.reader').hidden=true;scroll().replaceChildren();draw()
+  stopFold();epoch++;clearTimeout(saveTimer);if(current)record(current);current=null;loading=false
+  q('.page').hidden=false;q('.reader').hidden=true;scroll().replaceChildren();draw();autoArt()
  }
- function turn(dir){
-  if(!current||loading)return
-  const c=scroll(),max=c.scrollHeight-c.clientHeight
-  if(dir===1&&c.scrollTop>=max-2)return open(current,current.chapter+1,0)
-  if(dir===-1&&c.scrollTop<2)return open(current,current.chapter-1,1)
-  c.scrollTop+=dir*Math.max(24,c.clientHeight-state.read.size*state.read.line*1.5)
- }
+
+
+
+
+
+
+
  let tocPage=0
  function toc(){
   const b=current,cs=cuts(b),pages=Math.ceil(b.chapters.length/80)
   panel('卷章目录','<b>'+h(b.title)+'</b><small>点击卷名展开。长目录每页最多展示 80 节。</small>'+
   '<div class="row">'+btn('tocPrev','上一页')+'<span class="grow">'+(tocPage+1)+' / '+pages+'</span>'+btn('tocNext','下一页')+'</div>'+
-  '<div class="row"><input class="grow" id="jumpInput" type="number" min="1" max="'+b.chapters.length+'" placeholder="章节序号">'+btn('jump','跳转')+'</div><select id="jumpCut"><option value="">跳到卷首</option>'+cs.map(c=>'<option value="'+c.i+'">'+h(c.label+' '+(c.name||''))+'</option>').join('')+'</select><div id="toc"></div>')
+  '' +btn('seriesToc','全系列目录')+btn('searchSeries','搜索系列正文')+'<div class="row"><input class="grow" id="jumpInput" type="number" min="1" max="'+b.chapters.length+'" placeholder="章节序号">'+btn('jump','跳转')+'</div><select id="jumpCut"><option value="">跳到卷首</option>'+cs.map(c=>'<option value="'+c.i+'">'+h(c.label+' '+(c.name||''))+'</option>').join('')+'</select><div id="toc"></div>')
   q('#jumpCut').onchange=e=>{if(e.target.value!==''){dlg().close();open(b,+e.target.value,0)}}
   const groups=new Map()
   b.chapters.slice(tocPage*80,tocPage*80+80).forEach((c,k)=>{
@@ -607,8 +628,13 @@ function start(host){
    if(e.target.closest('button')||window.getSelection()?.toString())return
    const frame=c.getBoundingClientRect(),x=(e.clientX-frame.left)/frame.width*100
    if(q('.rail').hidden&&['both','tap'].includes(state.read.flip)){
-    if(x<state.read.left)return turn(-1)
-    if(x>state.read.right)return turn(1)
+    const k=Math.min(2,Math.max(0,Math.floor((e.clientY-frame.top)*3/frame.height)))*3+(x<state.read.left?0:x>state.read.right?2:1)
+    const z=state.read.zones.split(',')[k]
+    if(z==='prev'||z==='next')return turn(z==='prev'?-1:1)
+    if(z==='toc')return toc()
+    if(z==='mark')return act('bookmark').catch(e=>msg(e.message))
+    if(z==='none')return
+
    }
    q('.rail').hidden=!q('.rail').hidden
   }
@@ -635,29 +661,65 @@ function start(host){
  async function act(a,v,el){
   const b=list[Number(v)],j=Number(v),val=id=>q('#'+id).value.trim()
   switch(a){
+   case 'tools':tools23();break
+   case 'import':case 'settingsApp':case 'marks':case 'stats':case 'new':case 'smart':case 'folders':case 'add':case 'rename':case 'dissolve':case 'about':case 'manage':
+    if(dlg().open)dlg().close()
+    if(a==='folders'&&host.groups().length<2)return msg('至少需要两个分组')
+    if(a==='manage'&&sorting==='volume')return msg('请切换到手动排序后再整理')
+    host.action(a==='settingsApp'?'settings':a);break
+   case 'manageBook':dlg().close();host.manage(editing.id);break
+   case 'askTrash':panel('移入回收站？','<p>'+h(library.find(x=>x.id===v)?.title)+'</p><small>保留正文和阅读进度，可从管理菜单恢复。</small>'+btn('recycle','确认移入','primary',v));break
+   case 'recycle':await host.recycle(v);dlg().close();msg('已移入回收站');break
+   case 'trash':trash();break
+   case 'recover':{const r=host.hiddenBooks()[j];if(r){await host.recycle(r.id,true);trash()}break}
+   case 'erase':{const r=host.hiddenBooks()[j];if(r)panel('彻底删除？','<b>'+h(r.title)+'</b>此操作不可撤销。手机里的原文件不受影响。'+btn('purge','彻底删除本地副本','danger',r.id));break}
+   case 'purge':{
+    await host.purge(v);artRevision++;artCache.delete(v);delete state.meta[key(v)]
+    albumUndo=[];for(const x of Object.values(state.albums))x.ids=x.ids.filter(id=>id!==v)
+    for(const id of Object.keys(state.order))state.order[id]=state.order[id].filter(x=>x!==v)
+    persist()
+    for(const id of [...cache.keys()])if(id===v||id.startsWith(v+'#'))await savePhoto(id,null)
+    draw();trash();break
+   }
+   case 'undo':await host.undo();dlg().close();msg('已撤销上次整理');break
+   case 'undoAlbum':if(!albumUndo.length)return msg('没有可撤销的合订操作');Object.assign(state,albumUndo.pop());persist();dlg().close();draw();break
+   case 'dups':await duplicates();break
+   case 'series':sequence=all.slice();unifiedToc();break
+   case 'seriesToc':unifiedToc();break
+   case 'bookSeries':sequence=targetSeries(editing);unifiedToc();break
+   case 'seqPrev':unifiedToc(sequencePage-1);break
+   case 'seqNext':unifiedToc(sequencePage+1);break
+   case 'seqJump':{const [id,k]=v.split('/').map(Number);dlg().close();await open(sequence[id],k,0);break}
+   case 'fullSearch':searchPanel(scope?all:library);break
+   case 'searchSeries':searchPanel(sequence);break
+   case 'searchRun':await searchRun();break
+   case 'result':{const hit=findings[j];if(!hit)return;scanId++;dlg().close();sequence=targetSeries(hit.b);await open(hit.b,hit.i,0,hit);break}
+   case 'bookmark':await host.bookmark(current);msg('已保存书签');break
+   case 'classic':{const selected=current;back();host.native(selected);break}
+   case 'manualSort':sorting='manual';host.sync(scope.slice(1),'','all','manual');term='';draw();break
    case 'cancel':dlg().close();break
-   case 'file':chooseFile('.txt,.epub',importLocal,true);break
-   case 'home':epoch++;loading=false;mount.hidden=true;document.body.style.overflow=before;host.home();break
-   case 'scope':scope=v;term='';draw();q('.page').scrollTop=0;break
+   case 'scope':enter(v);break
+
+
    case 'mode':setStyle({...getStyle(),mode:v,cols:0});break
    case 'info':info(b);break
    case 'album':album();break
    case 'albumSave':{
     const name=val('albumTitle'),ids=qa('.choice input:checked').map(i=>library[+i.value].id)
     if(!name||!ids.length){msg('请输入名称并选择书籍');break}
-    scope=scope.startsWith('a')?scope:'a'+Date.now()
-    state.albums[key(scope)]={id:scope,name,ids};term='';persist();dlg().close();draw();break
+    albumSnapshot();scope=scope.startsWith('a')?scope:'a'+Date.now()
+    state.albums[key(scope)]={id:scope,name,ids};term='';status23='all';host.sync('','','all','manual');persist();dlg().close();draw();break
    }
-   case 'dissolve':panel('确认解散合订本？','仅移除合订关系，原书与进度不变。'+btn('confirmDissolve','确认解散'));break
-   case 'confirmDissolve':delete state.albums[key(scope)];delete state.order[key(scope)];delete state.by[key(scope)];scope='';persist();dlg().close();draw();break
-   case 'sort':ordering=all.slice();sortPanel();break
+   case 'splitAlbum':panel('确认解散合订本？','仅移除合订关系，原书与进度不变。'+btn('confirmDissolve','确认解散'));break
+   case 'confirmDissolve':albumSnapshot();delete state.albums[key(scope)];delete state.order[key(scope)];delete state.by[key(scope)];scope='';persist();dlg().close();draw();break
+   case 'sort':if(term||status23!=='all')return msg('请先清除搜索并选择全部');ordering=scope.startsWith('a')?all.slice():list.slice();sortPanel();break
    case 'up':case 'down':{
     let n=j+(a==='up'?-1:1)
     if(n>=0&&n<ordering.length){const t=dlg().scrollTop;[ordering[j],ordering[n]]=[ordering[n],ordering[j]];sortPanel();dlg().scrollTop=t}
     break
    }
-   case 'auto':delete state.order[key(scope)];persist();dlg().close();draw();break
-   case 'orderSave':state.order[key(scope)]=ordering.map(b=>b.id);persist();dlg().close();draw();break
+   case 'auto':if(scope.startsWith('g')){await host.order(all.slice().sort(volumeCompare).map(b=>b.id))}else albumSnapshot();delete state.order[key(scope)];persist();dlg().close();draw();break
+   case 'orderSave':if(scope.startsWith('g')){await host.order(ordering.map(b=>b.id));delete state.order[key(scope)]}else{albumSnapshot();state.order[key(scope)]=ordering.map(b=>b.id)};persist();dlg().close();draw();break
    case 'settings':settings();break
    case 'apply':setStyle(draft);dlg().close();autoArt();break
    case 'inherit':delete state.by[key(scope)];persist();dlg().close();draw();break
@@ -688,13 +750,13 @@ function start(host){
    }
    case 'crop':case 'uncrop':{
     const id=chosen+(q('#target')?.value||'')
-    await savePhoto(id,a==='crop'?q('canvas').toDataURL('image/jpeg',.88):thumb(photo,420))
+    await savePhoto(id,a==='crop'?q('canvas').toDataURL('image/jpeg',.88):thumb(photo,420));if(editing&&chosen===editing.id)attrs(editing,{manual:id===chosen})
     dlg().close();draw();msg('封面已保存');break
    }
    case 'resetCover':{
     const id=editing.id
     for(const k of [...cache.keys()])if(k===id||k.startsWith(id+'#'))await savePhoto(k,null)
-    artCache.delete(id);dlg().close();draw();autoArt();break
+    artRevision++;attrs(editing,{manual:false});artCache.delete(id);dlg().close();draw();autoArt();break
    }
    case 'folderPic':chooseFile('image/*',file=>crop(file,'folder:'+scope));break
    case 'folderClear':await savePhoto('folder:'+scope,null);dlg().close();draw();break
@@ -702,16 +764,18 @@ function start(host){
    case 'reading':reading();break
    case 'readSave':{
     const r=current?.ratio||0
-    state.read={...draft};persist();dlg().close();if(current){paper();scroll().scrollTop=r*Math.max(0,scroll().scrollHeight-scroll().clientHeight)}break
+    draft.zones=qa('.zones select').map(x=>x.value).join(',');if(draft.flip==='none')draft.flow='scroll'
+    state.read={...draft};persist();dlg().close();if(current){stopFold();paper();position(r)}break
+
    }
    case 'resume':case 'open':{
-    const book=a==='resume'?all.slice().sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0]:b
+    const book=a==='resume'?library.slice().sort((a,b)=>(b.lastRead||0)-(a.lastRead||0))[0]:b
     if(!book){msg('书架为空');break}
-    sequence=scope.startsWith('a')?all.slice():all.filter(t=>parsed(t).series===parsed(book).series)
+    sequence=targetSeries(book)
     await open(book);break
    }
    case 'back':if(dlg().open)dlg().close();back();break
-   case 'prev':case 'next':if(!loading)await open(current,current.chapter+(a==='next'?1:-1),0);break
+   case 'prev':case 'next':if(!loading)await transition(a==='next'?1:-1);break
    case 'toc':tocPage=Math.floor(current.chapter/80);toc();break
    case 'tocPrev':if(tocPage>0){tocPage--;toc()}break
    case 'tocNext':if((tocPage+1)*80<current.chapters.length){tocPage++;toc()}break
@@ -729,7 +793,7 @@ function start(host){
   }
  }
  const before=document.body.style.overflow
- root.innerHTML='<style>'+STYLE+'</style><main class="page"><div class="wrap"></div></main><section class="reader" hidden><header>'+btn('back','返回')+'<b id="nowVol"></b><span id="nowChapter" class="grow ellipsis"></span>'+btn('toc','目录')+'</header><article class="chapter"></article><footer><span id="nowPro"></span><span id="nowNum"></span>'+btn('reading','排版')+'</footer><div class="row rail" hidden>'+btn('back','书架')+btn('prev','上一节')+btn('toc','目录')+btn('reading','排版')+btn('next','下一节')+'</div></section><dialog></dialog>'
+ root.innerHTML='<style>' +STYLE+".tools{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.footnav{position:fixed;inset:auto 0 0;justify-content:space-evenly;background:#fbfaf5f7;border-top:1px solid #dddcd4;padding:11px 8px calc(11px + env(safe-area-inset-bottom));z-index:5}.row.recent{width:100%;text-align:left;background:#205344;color:#fffbeb;padding:16px;margin:0 0 12px}.suggestion{width:100%;text-align:left;margin-bottom:10px;color:#775326;background:#f7ebcf}.hit{text-align:left}.hit mark{background:#f4dd86}.danger{color:#a43a2a}.hero{margin:16px 0}.hero h1{overflow-wrap:anywhere}.reader{grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}.reader header{grid-row:1}.reader .chapter{min-height:0;width:100%;height:100%;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box}.reader .paged{column-fill:auto;overflow:hidden;touch-action:none;orphans:1;widows:1;scroll-behavior:auto}.chapter.paged h2{break-after:avoid}.paged>.between{display:none}.reader .leaf{position:absolute;pointer-events:none;z-index:2;overflow:hidden;backface-visibility:hidden}.leaf:after{content:\"\";position:absolute;inset:0;background:linear-gradient(90deg,#14090022,transparent 9%,transparent 64%,#fff6 89%,#30180733)}.reader .rail{z-index:4}.reader footer{flex-wrap:wrap;row-gap:0}.reader #nowVol{max-width:37%;overflow-wrap:anywhere}.reader #nowPro{font-size:12px}.reader .chapter mark{background:#ffe595;color:#161910}.zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.zones select{width:100%;padding:8px 3px}.page .wrap{padding-top:calc(12px + env(safe-area-inset-top))}.wood .book:after{content:\"\";position:absolute;bottom:-10px;left:calc(var(--gap)*-.5);right:calc(var(--gap)*-.5);height:8px;background:linear-gradient(#eac49b,#bf8f63 50%,#9f724a);box-shadow:0 6px 7px #43230635}.wood .pic{border-left:3px solid #31190938}.wood .pic:before{display:none}.reader .chapter h2{overflow-wrap:anywhere}.tools button{min-height:46px} .page .grid{padding-bottom:12px} .reader .chapter .between{break-inside:avoid} #found{overflow-wrap:anywhere} .notice23{display:block;padding:6px 0;font-size:12px;color:#63786f}"+'</style><main class="page"><div class="wrap"></div></main><section class="reader" hidden><header>'+btn('back','返回')+'<b id="nowVol"></b><span id="nowChapter" class="grow ellipsis"></span>'+btn('toc','目录')+'</header><article class="chapter"></article><footer><span id="nowPro"></span><span id="nowNum"></span><span id="watch"></span>'+btn('reading','排版')+'</footer><div class="row rail" hidden>'+btn('back','书架')+btn('bookmark','书签')+btn('classic','朗读/图文')+btn('prev','上一节')+btn('toc','目录')+btn('reading','排版')+btn('next','下一节')+'</div></section><dialog></dialog>'
  root.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]')
   if(!el||el.disabled||dlg().open&&!dlg().contains(el))return
@@ -737,50 +801,375 @@ function start(host){
  })
  root.addEventListener('keydown',e=>e.stopPropagation())
  gestures()
- async function show(){
-  if(!ready){await booted}
+
+ const copy=v=>JSON.parse(JSON.stringify(v))
+ let albumUndo=[],busy=false,scanId=0,artRevision=0
+ function check(obj){if(!obj)throw Error('卷架备份格式错误')}
+ async function init23(main){
+  db=main
+  const getAll=database=>new Promise((ok,bad)=>{
+   const table=database===db?'appearance':'data'
+   if(!database.objectStoreNames.contains(table))return ok([])
+   const tx=database.transaction(table),r=tx.objectStore(table).openCursor(),out=[]
+   r.onsuccess=()=>{const c=r.result;if(c){out.push([c.key,c.value]);c.continue()}}
+   tx.oncomplete=()=>ok(out);tx.onabort=()=>bad(tx.error)
+  })
+  try{
+   let entries=await getAll(db)
+   if(!entries.some(([k])=>k==='migration23')){
+    const legacy=await new Promise((ok,bad)=>{
+     const r=indexedDB.open('moye-appearance-22',1)
+     r.onupgradeneeded=()=>r.result.createObjectStore('data')
+     r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)
+    })
+    let old;try{old=await getAll(legacy)}finally{legacy.close()}
+    const combined=new Map([...old,...entries]);entries=[...combined]
+    await new Promise((ok,bad)=>{
+     const tx=db.transaction('appearance','readwrite'),s=tx.objectStore('appearance')
+     tx.oncomplete=ok;tx.onabort=()=>bad(tx.error)
+     for(const [k,v] of entries)s.put(v,k)
+     s.put(true,'migration23')
+    })
+   }
+   for(const [k,v] of entries){
+    if(k==='state')state={...fresh(),...v,read:{...readDefaults,...v.read},style:{...defaults,...v.style}}
+    if(k.startsWith('img:'))cache.set(k.slice(4),v)
+   }
+   ready=true
+  }catch(e){console.error('卷架迁移未完成',e);toast('卷架迁移未完成，保留原书架。请检查可用空间后重启。')}
+ }
+ function export23(full){
+  if(!ready)throw Error('请先完成卷架迁移')
+  return {version:1,state:copy(state),...(full?{images:Array.from(cache)}:{})}
+ }
+ function prepare23(data,groups,items){
+  const payload=data.appearance
+  if(payload===undefined)return
+  check(ready&&payload?.version===1&&payload.state&&typeof payload.state==='object')
+  const raw=payload.state,next=copy(state),imgs=[],ids=new Set(items.map(b=>b.id)),groupMap=new Map()
+  for(const g of data.groups||[]){
+   const mapped=groups.find(x=>groupNameKey(x.name)===groupNameKey(g.name))
+   if(mapped)groupMap.set('g'+g.id,'g'+mapped.id)
+  }
+  const spec=(o,base)=>{
+   const dest={...base}
+   for(const k of Object.keys(base)){
+    if(o?.[k]===undefined)continue
+    const val=o[k];check(typeof val===typeof base[k])
+    if(k==='zones')check(typeof val==='string'&&val.split(',').length===9&&val.split(',').every(x=>['prev','next','menu','toc','mark','none'].includes(x)))
+    else if(typeof val==='string')check(/^[A-Za-z0-9#/_-]{1,32}$/.test(val))
+    if(typeof val==='number')check(Number.isFinite(val)&&val>=0&&val<=(k==='weight'?900:100))
+    dest[k]=val
+   }
+   return dest
+  }
+  next.style=spec(raw.style,defaults);next.read=spec(raw.read,readDefaults)
+  check(Object.hasOwn(modes,next.style.mode)&&next.read.size>=12&&next.read.line>=1)
+  const arr=x=>{check(Array.isArray(x)&&x.every(id=>typeof id==='string'));return [...new Set(x)]}
+  for(const [k,a] of Object.entries(raw.albums||{})){
+   check(/^ka\d+$/.test(k)&&a.id===k.slice(1)&&typeof a.name==='string')
+   next.albums[k]={id:a.id,name:a.name.slice(0,80),ids:arr(a.ids)}
+  }
+  for(const b of items){
+   const k=key(b.id),m=raw.meta?.[k];delete next.meta[k]
+   if(!m)continue
+   const row={manual:m.manual===true}
+   for(const f of ['label','sub','series'])if(m[f]!=null){check(typeof m[f]==='string');row[f]=m[f].slice(0,200)}
+   if(m.cuts){
+    check(Array.isArray(m.cuts))
+    let last=-1
+    row.cuts=m.cuts.map(c=>{
+     check(Number.isInteger(c.i)&&c.i>last&&typeof c.label==='string')
+     last=c.i;return {i:c.i,label:c.label.slice(0,60),name:String(c.name||'').slice(0,200),source:String(c.source||'')}
+    }).filter(c=>c.i<b.chapters.length)
+   }
+   next.meta[k]=row
+  }
+  for(const field of ['order','by','themes'])for(const [k,o] of Object.entries(raw[field]||{})){
+   check(k.startsWith('k')&&k.length<250)
+   const dest=field==='themes'?k:key(groupMap.get(k.slice(1))||k.slice(1))
+   next[field][dest]=field==='order'?arr(o):spec(o,defaults)
+  }
+  const replace=new Set()
+  if(payload.images!==undefined){
+   check(Array.isArray(payload.images))
+   for(const pair of payload.images){
+    check(Array.isArray(pair)&&pair.length===2&&typeof pair[0]==='string')
+    const [n,url]=pair;check(n.length<=256&&typeof url==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url))
+    const dest=n.startsWith('folder:')?'folder:'+(groupMap.get(n.slice(7))||n.slice(7)):n
+    imgs.push([dest,url])
+   }
+   for(const n of cache.keys())if(ids.has(n)||ids.has(n.replace(/#\d+$/,'')))replace.add(n)
+  }
+  return {write(tx){
+   const t=tx.objectStore('appearance');t.put(next,'state')
+   for(const n of replace)t.delete('img:'+n)
+   for(const [n,url] of imgs)t.put(url,'img:'+n)
+  },commit(){
+   state=next;artRevision++;artCache.clear();albumUndo=[]
+   for(const n of replace)cache.delete(n)
+   for(const [n,url] of imgs)cache.set(n,url)
+  }}
+ }
+ function refresh23(){
+  if(!ready||host.isReading()||current)return
+  if(!host.inShelf()){mount.hidden=true;return}
+  const id=host.folder()
+  if(!scope.startsWith('a')||id)scope=id?'g'+id:''
+  if(!scope.startsWith('a'))term=host.filtered().query
   mount.hidden=false;document.body.style.overflow='hidden';draw();autoArt()
  }
- if(real){mount.hidden=true;host.install(show,()=>{if(mount.hidden)return false;if(!current&&loading){epoch++;loading=false}const zoom=qa('dialog[open]').find(x=>x!==dlg());if(zoom)zoom.close();else if(dlg().open)dlg().close();else if(current)back();else if(scope){scope='';term='';draw()}else act('home');return true})}
- async function boot(){
-  try{
-   db=await localDB()
-   const saved=await storeDB('state')
-   if(saved)state={...fresh(),...saved}
-   const tx=db.transaction('data'),request=tx.objectStore('data').openCursor()
-   await new Promise((ok,bad)=>{request.onsuccess=()=>{const cur=request.result;if(!cur)return ok();if(String(cur.key).startsWith('img:'))cache.set(cur.key.slice(4),cur.value);cur.continue()};request.onerror=()=>bad(request.error)})
-  }catch{}
-  if(!real){
-   const demo=['越过群山去看海 第一卷 风来','越过群山去看海 第二卷 车站','越过群山去看海 第三卷 远灯','越过群山去看海 第五卷 星河','雾港手记 上册','雾港手记 下册','浮岛往事 合集','行星旅店 Vol.7.5','月台上的信 外传']
-   library=demo.map((title,i)=>{
-    const chapters=Array.from({length:12},(_,k)=>({title:i===6&&k%4===0?'第'+(k/4+1)+'卷 '+['潮汐','云层','灯塔'][k/4]:'第'+(k+1)+'章 归途',text:['车票的背面印着一张很小的地图。沿着蓝线一直走，可以从镇上的钟楼走到海边。','她在这里等了两个夏天。海风吹过站台，那列每天只来一次的火车，终于带着熟悉的汽笛声进了站。','“你还记得那座白色灯塔吗？”','她点了点头，把一直攥在手里的两张车票分给他一张。'].join('\n')+'\n\n墨页 · 试读片段'}))
-    const id='demo-'+i
-    return {id,title,chapters,author:'墨页试读',groupId:i<4?'越过群山去看海':i<6?'雾港手记':'短篇与合集',chapter:i===6?4:i===1?3:0,ratio:0,done:i===0,lastRead:i===1?99:0,...meta({id}).position}
-   })
-  }
-  ready=true;if(!real)show()
+ function back23(){
+  if(mount.hidden||document.getElementById('dialog')?.open)return false
+  if(loading){epoch++;loading=false}
+  const zoom=qa('dialog[open]').find(x=>x!==dlg())
+  if(zoom)zoom.close()
+  else if(dlg().open){scanId++;dlg().close()}
+  else if(current)back()
+  else if(term){term='';host.sync(host.folder(),'',status23,sorting);draw()}
+  else if(scope){enter('')}
+  else return false
+  return true
  }
- const booted=boot().catch(e=>msg(e.message))
-}
+ mount.hidden=true
+ window.shelf23={compare:volumeCompare,init:init23,refresh:refresh23,backup:export23,prepare:prepare23,tags:b=>{const p=parsed(b);return [p.series,p.label,p.sub].join(' ')},
+  reading:()=>!!current&&!dlg().open&&!mount.hidden,visibility:view=>{if(view!=='shelf'){mount.hidden=true;document.body.style.overflow=before}}}
+ window.moyeVolumeBack=back23
+ window.addEventListener('keydown',e=>{
+  if(mount.hidden||document.getElementById('dialog')?.open)return
+  if(e.key==='Escape'&&back23()){e.preventDefault();e.stopImmediatePropagation()}
+  if(current&&!dlg().open&&['ArrowRight','ArrowLeft','PageDown','PageUp'].includes(e.key)){e.preventDefault();turn(['ArrowRight','PageDown'].includes(e.key)?1:-1)}
+ },true)
+ dlg().addEventListener('close',()=>{if(!dlg().open){scanId++;images=[];photo=null}})
 
-const host22={
- books:()=>books,groups:()=>groups,text:(b,i)=>getTextChapter(b,i),
- save:async b=>{if(!books.includes(b))return;await saveState(b)},
- native:b=>openBook(b.id),home:()=>render(),
- install(show,back){
-  const btn=document.createElement('button')
-  btn.id='moyeVolumeShelf';btn.textContent='卷架 2.2';btn.type='button'
-  btn.style.cssText='position:fixed;right:18px;bottom:calc(88px + env(safe-area-inset-bottom));background:#185c4b;color:white;border:1px solid #ffffff55;box-shadow:0 4px 14px #21453532;border-radius:24px;z-index:88;padding:12px 17px;font-weight:600'
-  const update=()=>{btn.hidden=!!active||!document.querySelector('#bookGrid')||document.getElementById('dialog')?.open}
-  btn.onclick=()=>{if(!active)show()}
-  document.body.append(btn);update()
-  const observer=new MutationObserver(update)
-  observer.observe(document.getElementById('main'),{childList:true,subtree:true})
-  observer.observe(document.getElementById('reader'),{attributes:true,attributeFilter:['hidden']})
-  observer.observe(document.getElementById('dialog'),{attributes:true,attributeFilter:['open']})
-  window.moyeVolumeBack=back
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&back()){e.preventDefault();e.stopImmediatePropagation()}},true)
+ let status23='all',sorting='manual'
+ function enter(id){
+  scope=id;term='';status23='all';sorting='manual'
+  if(id.startsWith('a')){host.sync('','','all','manual');draw()}
+  else host.enter(id.slice(1))
+  q('.page').scrollTop=0
  }
+ function sync23(){
+  if(!scope.startsWith('a'))host.sync(scope.slice(1),term,status23,sorting)
+  grid()
+ }
+ function top23(s){
+  const albumMode=scope.startsWith('a')
+  if(!albumMode){status23=host.filtered().filter;sorting=host.filtered().sort}
+  const recent=library.filter(b=>b.lastRead&&!b.done).sort((a,b)=>b.lastRead-a.lastRead)[0]
+  const suggestions=!scope?findSeries().length:0
+  const title=scope?groupLabel():'我的书架'
+  return '<div class="row between"><div class="row"><span class="seal">墨</span><b class="brand">墨页 · 2.3</b></div>'+
+   '<div class="row">'+btn('settings','外观')+btn('tools','管理')+(albumMode?btn('album','编辑合订本','primary'):btn('import','＋ 导入','primary'))+'</div></div>'+
+   '<section class="hero"><div class="row between">'+(scope?btn('scope','‹ 书架','bare'):'')+'<h1 class="grow">'+h(title)+'</h1>'+
+   (!scope?btn('album','＋ 合订本','bare'):btn('sort','卷序'))+'</div>'+
+   '<div class="dim">'+(scope?all.length:library.length)+' 本 · 已读完 '+(scope?all:library).filter(b=>b.done).length+' 本'+(albumMode?' · 全系列 '+seriesProgress(all)+'%':'')+'</div></section>'+
+   (!scope&&recent?'<button class="recent row" data-a="resume"><span class="grow ellipsis">继续阅读　'+h(recent.title)+'</span><b>'+progress(recent)+'% ›</b></button>':'')+
+   (!scope&&suggestions?btn('smart','发现 '+suggestions+' 组相似书名，查看建议 ›','suggestion'):'')+
+   (!scope&&folders.length?'<div class="folders">'+folders.map(f=>folderHTML(f,s)).join('')+'</div>':'')+
+   '<div class="row"><input id="search" class="grow" type="text" placeholder="'+(scope?'组内搜索':'搜索所有分组')+' · 书名 / 作者 / 卷数" value="'+h(term)+'">'+btn('fullSearch','搜正文')+'</div>'+
+   '<div class="pills">'+Object.keys(modes).map(k=>btn('mode',modes[k],s.mode===k?'on':'',k)).join('')+'</div>'+
+   '<div class="row between small"><select id="status23" aria-label="阅读状态"><option value="all">'+(scope?'全部':'未分组')+'</option><option value="reading">正在读</option><option value="done">已读完</option></select>'+
+   (albumMode?btn('series','系列目录'):'<select id="sorting" aria-label="排序"><option value="manual">手动排序</option><option value="recent">最近阅读</option><option value="title">书名排序</option><option value="added">最近导入</option><option value="volume">按卷数</option></select>'+btn('manage','整理'))+
+   '</div><div class="audit"></div><div class="grid"></div>'+
+   '<div class="row footnav">'+btn('marks','书签','bare')+btn('stats','足迹','bare')+btn('reading','排版','bare')+btn('settingsApp','设置与备份','bare')+'</div>'
+ }
+ function tools23(){
+  panel('书架管理','<div class="tools">'+btn('new','新建分组')+btn('smart','智能分组')+btn('folders','分组排序')+btn('album','管理合订本')+
+  (scope.startsWith('g')?btn('add','添加到此组')+btn('rename','重命名分组')+btn('dissolve','解散分组'):'')+
+  btn('dups','书籍查重')+btn('trash','回收站 · '+host.hiddenBooks().length)+btn('undo','撤销整理 · '+host.undoCount())+btn('undoAlbum','撤销合订 · '+albumUndo.length)+btn('settingsApp','设置与备份')+btn('about','关于墨页')+'</div><small>撤销仅保留本次打开期间最近 15 步。回收站保留原文，彻底删除前可随时恢复。</small>')
+ }
+ function trash(){
+  const rows=host.hiddenBooks()
+  panel('回收站',rows.length?rows.map((b,i)=>'<section><b>'+h(b.title)+'</b><div class="row">'+btn('recover','恢复','',i)+btn('erase','彻底删除','danger',i)+'</div></section>').join(''):'<p>回收站为空</p>')
+ }
+ function albumSnapshot(){
+  albumUndo.push(copy({albums:state.albums,order:state.order,by:state.by}));if(albumUndo.length>15)albumUndo.shift()
+ }
+ function targetSeries(book){
+  if(scope.startsWith('a')&&all.includes(book))return all.slice()
+  const name=parsed(book).series
+  return library.filter(b=>parsed(b).series===name).sort(volumeCompare)
+ }
+ function volumeCompare(a,b){const x=parsed(a),y=parsed(b);return x.series.localeCompare(y.series,'zh')||x.order-y.order||(x.part||0)-(y.part||0)||a.title.localeCompare(b.title,'zh',{numeric:true})}
+ function seriesProgress(seq){
+  let n=0,total=0;for(const b of seq){total+=b.chapters.length;n+=b.done?b.chapters.length:(b.chapter||0)+(b.ratio||0)}
+  return Math.floor(n*100/Math.max(1,total))
+ }
+ let findings=[],targets=[]
+ const pause=()=>new Promise(ok=>setTimeout(ok,0))
+ function searchPanel(seq){
+  targets=seq.slice();findings=[]
+  panel('正文搜索','<p class="dim">在 '+targets.length+' 本书中逐章搜索，最多显示 100 个匹配位置。</p><div class="row"><input class="grow" id="needle" type="text" maxlength="100" placeholder="人物、场景或原句">'+btn('searchRun','查找','primary')+'</div><div id="hits"></div><div class="stack" id="found"></div>')
+  q('#needle').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchRun().catch(e=>msg(e.message))};q('#needle').focus()
+ }
+ async function searchRun(){
+  const text=q('#needle').value.trim();if(!text)return msg('请输入关键词')
+  const token=++scanId,out=q('#found'),hint=q('#hits')
+  out.replaceChildren();findings=[];let n=0,skipped=0
+  outer:for(const b of targets)for(let i=0;i<b.chapters.length;i++){
+   if(token!==scanId||!out.isConnected)return
+   if(n++%12===0){hint.textContent='正在查找 · '+b.title+' · '+(i+1)+' 节';await pause()}
+   let row;try{row=await host.text(b,i)}catch{skipped++;continue}
+   if(token!==scanId||!out.isConnected)return
+   const body=cleanBody(row.text)
+   for(let at=body.indexOf(text);at>=0;at=body.indexOf(text,at+text.length)){
+    const index=findings.push({b,i,at,text})-1
+    out.insertAdjacentHTML('beforeend','<button class="hit" data-a="result" data-v="'+index+'"><small>'+h(b.title+' · '+b.chapters[i].title)+'</small><br>'+h(body.slice(Math.max(0,at-20),at))+'<mark>'+h(text)+'</mark>'+h(body.slice(at+text.length,at+text.length+22))+'</button>')
+    if(findings.length>=100)break outer
+   }
+  }
+  if(token===scanId)hint.textContent='找到 '+findings.length+(findings.length===100?' 个位置（已达上限）':' 个位置')+(skipped?'，跳过 '+skipped+' 个不可读章节':'')
+ }
+ async function duplicates(){
+  panel('书籍查重','<div id="dupProgress">正在比对…</div><div id="dupOut" class="stack"></div><small>逐字核对去除空白后的正文。不同排版或插图可能仍有差异，请先核对后再移入回收站。</small>')
+  const token=++scanId,buckets=new Map(),out=q('#dupOut'),status=q('#dupProgress')
+  let skipped=0,count=0,scanned=0
+  const valid=()=>token===scanId&&out.isConnected&&dlg().open
+  async function* pieces(b){
+   for(let i=0;i<b.chapters.length;i++){
+    if(!valid())throw Error('已取消')
+    if(i%24===0)await pause()
+    const str=(await host.text(b,i)).text.replace(/\s+/g,'')
+    if(str)yield str
+   }
+  }
+  async function same(a,b){
+   const x=pieces(a),y=pieces(b);let l='',r=''
+   while(valid()){
+    if(!l)l=(await x.next()).value||''
+    if(!r)r=(await y.next()).value||''
+    if(!l||!r)return l===r
+    const n=Math.min(l.length,r.length)
+    if(l.slice(0,n)!==r.slice(0,n))return false
+    l=l.slice(n);r=r.slice(n)
+   }return false
+  }
+  for(const b of library.slice()){
+   if(!valid())return
+   status.textContent='检查 '+(++scanned)+' / '+library.length+' · '+b.title
+   try{
+    let prefix='',size=0
+    for await(const s of pieces(b)){size+=s.length;if(prefix.length<180)prefix+=s.slice(0,180-prefix.length)}
+    if(!size)continue
+    const k=size+'|'+prefix,bin=buckets.get(k)||[]
+    let matched=false
+    for(const a of bin)if(await same(a,b)){
+     if(!valid())return
+     count++;matched=true
+     out.insertAdjacentHTML('beforeend','<section><b>正文相同</b>'+[a,b].map(x=>'<p>'+h(x.title)+' · '+progress(x)+'% · '+(x.marks?.length||0)+' 个书签</p>'+btn('askTrash','移入回收站','',x.id)).join('')+'</section>')
+     break
+    }
+    if(!matched)bin.push(b);buckets.set(k,bin)
+   }catch{skipped++}
+  }
+  status.textContent='发现 '+count+' 对重复正文'+(skipped?' · 未能核对 '+skipped+' 本':'')
+ }
+
+
+ let pageNo=0,totalPages=1,animation=null,lastSize='',reflow=0,sequencePage=0
+ const cleanBody=t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join('\n')
+ const paged=()=>state.read.flow==='pages'
+ const stride=()=>Math.max(1,scroll().clientWidth)
+ const cursorRatio=()=>paged()?pageNo/Math.max(1,totalPages-1):scroll().scrollTop/Math.max(1,scroll().scrollHeight-scroll().clientHeight)
+ function position(ratio){
+  const c=scroll()
+  const pad=state.read.margin
+  c.style.columnGap=2*pad+'px'
+  c.style.columnWidth=paged()?Math.max(1,c.clientWidth-2*pad)+'px':'auto'
+  totalPages=paged()?Math.max(1,Math.round(c.scrollWidth/stride())):1
+  pageNo=Math.round(Math.max(0,Math.min(1,ratio))*Math.max(0,totalPages-1))
+  c.scrollLeft=pageNo*stride();c.scrollTop=paged()?0:ratio*Math.max(0,c.scrollHeight-c.clientHeight)
+  lastSize=c.clientWidth+':'+c.clientHeight
+  footer()
+ }
+ function stopFold(){animation?.cancel();animation=null;q('.leaf')?.remove()}
+ function fold(dir){
+  stopFold()
+  if(!paged()||getStyle().lite||state.read.motion==='off'||!Element.prototype.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const c=scroll(),paper=q('.reader'),leaf=document.createElement('div')
+  leaf.className='leaf';leaf.style.cssText='top:'+c.offsetTop+'px;left:'+c.offsetLeft+'px;width:'+c.clientWidth+'px;height:'+c.clientHeight+'px;background:'+paper.style.backgroundColor+';transform-origin:'+(dir>0?'left':'right')+' center'
+  const clone=c.cloneNode(true);clone.style.height='100%';clone.style.width='100%';clone.setAttribute('aria-hidden','true')
+  leaf.append(clone);paper.append(leaf);clone.scrollLeft=c.scrollLeft
+  const paperTurn=state.read.motion==='curl'
+  animation=leaf.animate(paperTurn?[
+   {transform:'perspective(1600px) rotateY(0)',opacity:1},
+   {transform:'perspective(1600px) rotateY('+(-dir*48)+'deg)',opacity:.95,offset:.62,boxShadow:'12px 0 25px #221d163b'},
+   {transform:'perspective(1600px) rotateY('+(-dir*92)+'deg)',opacity:.06}
+  ]:[{transform:'translateX(0)'},{transform:'translateX('+(-100*dir)+'%)'}],{duration:paperTurn?340:210,easing:'ease-out'})
+  animation.onfinish=()=>{if(leaf.isConnected){leaf.remove();animation=null}}
+ }
+ function findOnPage(hit){
+  const c=scroll();let at=hit.at
+  for(const p of c.querySelectorAll('p')){
+   const t=p.textContent
+   if(at<t.length){
+    const mark=document.createElement('mark'),a=t.slice(0,at),r=t.slice(at+hit.text.length)
+    mark.textContent=t.slice(at,at+hit.text.length);p.replaceChildren(a,mark,r)
+    const rect=mark.getClientRects()[0],frame=c.getBoundingClientRect()
+    if(rect){
+     if(paged()){pageNo=Math.max(0,Math.min(totalPages-1,Math.floor((rect.left-frame.left+c.scrollLeft)/stride())));c.scrollLeft=pageNo*stride()}
+     else c.scrollTop+=rect.top-frame.top-40
+    }
+    current.ratio=cursorRatio();footer();return
+   }
+   at-=t.length+1
+  }
+ }
+ function transition(dir){
+  const b=current;if(!b||loading)return
+  const target=b.chapter+dir
+  if(target>=0&&target<b.chapters.length)return open(b,target,dir<0?1:0,null,dir)
+  const next=sequence[sequence.indexOf(b)+dir]
+  if(!next||!state.read.continuous)return dir>0?endBook():msg('已到开头')
+  return open(next,dir>0?0:next.chapters.length-1,dir>0?0:1,null,dir,dir>0?b:null)
+ }
+ function turn(dir){
+  if(!current||loading||animation)return
+  const c=scroll()
+  if(paged()){
+   if(pageNo+dir<0||pageNo+dir>=totalPages)return transition(dir)
+   fold(dir);pageNo+=dir;c.scrollLeft=pageNo*stride();current.ratio=cursorRatio();footer();record(current);return
+  }
+  if(dir>0?c.scrollTop>=c.scrollHeight-c.clientHeight-2:c.scrollTop<2)return transition(dir)
+  c.scrollTop+=dir*Math.max(24,c.clientHeight-state.read.size*state.read.line*1.5)
+ }
+ function unifiedToc(n=0){
+  const count=sequence.reduce((s,b)=>s+b.chapters.length,0)
+  sequencePage=Math.max(0,Math.min(Math.ceil(count/80)-1,n))
+  let start=sequencePage*80,end=start+80,index=0,rows=''
+  for(const [j,b] of sequence.entries()){
+   const a=Math.max(0,start-index),z=Math.min(end-index,b.chapters.length)
+   if(a<z){
+    rows+='<details open><summary>'+h(b.title)+' · '+progress(b)+'%</summary>'
+    const cs=cuts(b)
+    for(let i=a;i<z;i++){
+     const cut=E.locate(cs,i,b.chapters.length).cut
+     if(cut&&(cut.i===i||i===a))rows+='<small>'+h(cut.label+' '+(cut.name||''))+'</small>'
+     rows+=btn('seqJump',(i+1)+'　'+b.chapters[i].title,'entry '+(b===current&&i===b.chapter?'active':''),j+'/'+i)
+    }
+    rows+='</details>'
+   }
+   index+=b.chapters.length
+  }
+  let off=0
+  const options=sequence.map((b,i)=>{const x='<option value="'+Math.floor(off/80)+'">'+h(b.title)+'</option>';off+=b.chapters.length;return x}).join('')
+  panel('全系列目录','<div class="row between"><small>'+sequence.length+' 本 · '+count+' 节 · 已读 '+seriesProgress(sequence)+'%</small>'+btn('searchSeries','搜正文')+'</div><select id="byBook"><option value="">跳到书籍所在页</option>'+options+'</select><div class="row between">'+btn('seqPrev','上一页')+(sequencePage+1)+' / '+Math.ceil(count/80)+btn('seqNext','下一页')+'</div>'+rows)
+  q('#byBook').onchange=e=>{if(e.target.value!=='')unifiedToc(+e.target.value)}
+ }
+ function updateClock(){
+  const t=q('#watch');if(!t||!current)return
+  const now=new Date();t.textContent=state.read.watch?now.toTimeString().slice(0,5)+(battery?' · '+Math.round(battery.level*100)+'%':''):''
+ }
+ let battery=null
+ navigator.getBattery?.().then(b=>{battery=b;updateClock()}).catch(()=>{})
+ setInterval(updateClock,30000)
+ function remeasure(){
+  if(!current||loading||lastSize===scroll().clientWidth+':'+scroll().clientHeight)return
+  clearTimeout(reflow);reflow=setTimeout(()=>{if(current&&!loading){stopFold();position(current.ratio)}},80)
+ }
+ new ResizeObserver(remeasure).observe(scroll())
+
 }
-start(host22);
+start(host23());
 })();
