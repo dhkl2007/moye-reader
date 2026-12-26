@@ -142,19 +142,39 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void silence(String token) {
             if(bridgeToken.equals(token))runOnUiThread(() -> narrator.stop());
         }
+        @JavascriptInterface public void exportLocal(String token,String name,String data) {
+            if(!bridgeToken.equals(token)||name==null||data==null||data.length()>100*1024*1024)return;
+            String ext=name.substring(name.lastIndexOf('.')+1);
+            String mime;
+            switch(ext){
+                case "txt":mime="text/plain";break;
+                case "md":mime="text/markdown";break;
+                case "json":mime="application/json";break;
+                case "png":case "webp":case "gif":case "avif":case "jpg":mime="image/"+(ext.equals("jpg")?"jpeg":ext);break;
+                default:return;
+            }
+            try{
+                byte[] bytes=mime.startsWith("image/")?android.util.Base64.decode(data,0):data.getBytes(StandardCharsets.UTF_8);
+                if(bytes.length>100*1024*1024){message("文件超过 100 MiB");return;}
+                saveLocal(name.replace('/','_').replace((char)92,'_'),mime,bytes);
+            }catch(IllegalArgumentException e){message("无法保存文件");}
+        }
         @JavascriptInterface public void saveBackup(String token, String json) {
             if(!bridgeToken.equals(token) || json==null)return;
             if(json.length()>100*1024*1024){message("备份过大，请选择仅导出进度");return;}
             boolean progressOnly=json.startsWith("{\"format\":\"moye-progress-v2\"");
             byte[] bytes=json.getBytes(StandardCharsets.UTF_8);
             if(bytes.length>100*1024*1024){message("备份超过 100 MB，请选择仅导出进度");return;}
+            saveLocal((progressOnly?"墨页进度-":"墨页书架备份-")+new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date())+".json","application/json",bytes);
+        }
+        private void saveLocal(String name,String mime,byte[] bytes){
             runOnUiThread(() -> {
-                if(pendingBackup!=null){message("请先完成当前备份保存");return;}
+                if(pendingBackup!=null){message("请先完成当前文件保存");return;}
                 pendingBackup=bytes;
                 Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
-                intent.putExtra(Intent.EXTRA_TITLE,(progressOnly?"墨页进度-":"墨页书架备份-")+new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date())+".json");
+                intent.setType(mime);
+                intent.putExtra(Intent.EXTRA_TITLE,name);
                 try {startActivityForResult(intent,SAVE_BACKUP);}catch(Exception e){pendingBackup=null;message("无法打开备份保存位置");}
             });
         }
@@ -176,7 +196,7 @@ public final class MainActivity extends Activity {
                 Uri destination=data.getData();
                 new Thread(() -> {
                     try(OutputStream stream=getContentResolver().openOutputStream(destination,"w")) {
-                        if(stream==null)throw new java.io.IOException();stream.write(bytes);stream.flush();message("备份已保存");
+                        if(stream==null)throw new java.io.IOException();stream.write(bytes);stream.flush();message("文件已保存");
                     } catch(Exception e){message("保存失败，请检查所选位置的可用空间");}
                 },"moye-backup").start();
             }

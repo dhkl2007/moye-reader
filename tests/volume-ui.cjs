@@ -178,5 +178,39 @@ async function setup(){
  await importFiles([f]);books=await readBooks();const b=books[0];b.chapter=b.chapters.length-1;b.ratio=.65;await saveState(b)
  const data=await backupData();await recycleBook(b.id);await restoreBackup(jsonFile(data));assert(books[0].ratio===.65&&books[0].chapter===b.chapter&&(await getTextChapter(books[0],b.chapter)).text.includes('终点标志'))
  })
+ await run('两批备份逐批还原',async()=>{
+ const a=await add('a','甲'),b=await add('b','乙');const x1=await backupData([a]),x2=await backupData([b]);assert(x1.books.length===1);await recycleBook('a');await recycleBook('b');await restoreBackup(jsonFile(x1));await restoreBackup(jsonFile(x2));assert(books.length===2&&!recycled.length)
+ })
+ await run('系列简介封面与合订保留原书',async()=>{
+  await add('a','星河 第1卷');await add('b','星河 第2卷');render();initShelf();tap('hub25');tap('detail25');fill('#intro25','一段简介');fill('#cover25','b');fill('#missing25','3');tap('keep25');tap('detail25');assert(x('#cover25').value==='b'&&x('#intro25').value==='一段简介');tap('merge25');assert(books.length===2&&shelf.querySelectorAll('.book').length===2);moyeVolumeBack();assert(x('.folder'))
+ })
+ await run('多标签和状态跨组过滤',async()=>{
+  const g=await saveGroupName('分组');await add('a','长夜');await add('b','星河',{groupId:g.id});enterFolder('');initShelf();tap('hub25');tap('filter25');tap('apply25');tap('tag25',1);fill('#tags25','轻小说，校园,轻小说');fill('#state25','搁置');tap('saveTags25');await pause();tap('hub25');tap('filter25');fill('#tag','校园');fill('#status','搁置');tap('apply25');assert(shelf.querySelectorAll('[data-a="read25"]').length===1&&x('[data-a="read25"]').textContent==='星河')
+ })
+ await run('摘录笔记与标签完整恢复',async()=>{
+  await add('a','冬日');render();initShelf();tap('open');await pause();tap('quote25');fill('#memo25','心情');tap('saveNote25');tap('back');const data=await backupData();assert(data.appearance.state.desk.books.ka.notes[0].memo==='心情');tap('hub25');tap('notes25');tap('delete25');tap('cancel');await restoreBackup(jsonFile(data));tap('hub25');tap('notes25');assert(x('dialog').textContent.includes('心情'));tap('jump25');await pause();assert(x('.chapter p').style.background)
+ })
+ await run('首页组件排序与模糊保存',async()=>{
+  await add('a','原书',{lastRead:Date.now()});render();initShelf();tap('hub25');tap('layout25');fill('#blur25','9');tap('down25');tap('keepLayout25');const o=window.shelf23.backup(false).state.desk;assert(o.blur===9&&o.blocks[1]==='最近')
+ })
+ await run('插图防剧透开关与收藏',async()=>{
+  const b=await add('a','原书',{format:'EPUB'});b.gallery=[{href:'a',path:'a.jpg',chapter:0,blob:async()=>new Blob(['img'])}]
+  URL.createObjectURL=()=> 'blob:test';URL.revokeObjectURL=()=>{};window.Image=class{set src(v){this.width=this.height=100;this.onload()}}
+  HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},getImageData(){return {data:[1,1,1,255]}},fillRect(){}})
+  HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,YWJj'
+  render();initShelf();tap('hub25');tap('atlas25');tap('photos25');await pause();assert(!x('.photos25 img'));tap('atlas25');x('#guard25').click();tap('photos25');await pause();tap('view25');await pause();tap('star25');await pause();assert(window.shelf23.backup(false).state.desk.books.ka.stars[0]==='a.jpg');tap('origin25');await pause();assert(!x('.reader').hidden)
+ })
+ await run('损坏摘录不覆盖原书',async()=>{
+  await add('a','原书');render();initShelf();const data=await backupData();data.appearance.state.desk.books.ka={tags:[],stars:[],notes:[{row:-1}]};data.books[0].title='破损';await restoreBackup(jsonFile(data));assert(books[0].title==='原书')
+ })
+ await run('拖动书籍与文件夹',async()=>{
+  await add('a','春');await add('b','秋');await saveGroupName('一');await saveGroupName('二');enterFolder('');initShelf();tap('hub25');tap('drag25')
+  const move=async sel=>{const rows=shelf.querySelectorAll(sel);assert(rows.length===2);const before=rows[1].textContent;shelf.elementFromPoint=()=>rows[1];rows[0].dispatchEvent(new MouseEvent('pointerdown',{bubbles:true}));rows[0].dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));await pause();assert(x(sel).textContent===before,'排序不一致')}
+  await move('.book');await move('.folder')
+ })
+ await run('分批导出与摘录导出',async()=>{
+  await add('a','导出测试');render();initShelf();let file;window.MoyeAndroid={exportLocal:(token,name,data)=>file={name,data}}
+  tap('hub25');tap('batch24');tap('savePart');await pause();assert(JSON.parse(file.data).books.length===1);tap('cancel');tap('open');await pause();tap('quote25');fill('#memo25','摘录一');tap('saveNote25');tap('back');tap('hub25');tap('notes25');tap('md25');await pause();assert(file.name.endsWith('.md')&&file.data.includes('摘录一'))
+ })
  console.log({passes,failed});process.exitCode=failed?1:0
 })();
