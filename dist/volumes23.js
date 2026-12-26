@@ -221,7 +221,7 @@ function start(host){
  function msg(t){clearTimeout(timer);let n=q('.note');if(!n){n=document.createElement('div');n.className='note';n.setAttribute('role','status')} (q('dialog').open?q('dialog'):root).append(n);n.textContent=t;n.hidden=false;timer=setTimeout(()=>n.hidden=true,3200)}
  const dlg=()=>q('dialog')
  function panel(title,html){
-  const showing25=dlg().open
+  if(current)Foot27.tick();const showing25=dlg().open
   dlg().innerHTML='<header class="row between"><h2>'+h(title)+'</h2>'+btn('cancel','关闭','bare')+'</header><div class="body stack">'+html+'</div>'
   if(!showing25)dlg().showModal();dlg().scrollTop=0
  }
@@ -407,8 +407,8 @@ function start(host){
   if(!current)return
   halt26();clearInterval(tick26);tick26=0;stopFold();scroll().scrollLeft=pageNo*stride();record(current);device26(true)
  }
- window.moyePause26=suspend26
- window.moyeResume26=()=>{if(current){device26();clock26()}}
+ window.moyePause26=()=>{Foot27.pause();suspend26()}
+ window.moyeResume26=()=>{Foot27.resume();if(current){device26();clock26()}}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend26();else if(current)window.moyeResume26()})
  function ahead26(){
   prefetch26=null
@@ -440,7 +440,7 @@ function start(host){
  }
  function configure26(){
   const r=state.read
-  panel('阅读助手','<div class="row">'+btn('auto26',auto26?'停止自动阅读':paged()?'开始定时翻页':'开始自动滚动','primary')+btn('history26','历史位置')+'</div>'+btn('night26',r.paper==='dark'?'切回日间':'夜间阅读')+btn('reading','自动速度、亮度与排版'))
+  panel('阅读助手','<p class="hint" id="eta27"></p><div class="row">'+btn('auto26',auto26?'停止自动阅读':paged()?'开始定时翻页':'开始自动滚动','primary')+btn('history26','历史位置')+'</div>'+btn('night26',r.paper==='dark'?'切回日间':'夜间阅读')+btn('reading','自动速度、亮度与排版'));estimate27()
  }
  function mesh26(leaf,c,dir){
   const count=10,width=c.clientWidth/count,h=c.clientHeight
@@ -673,12 +673,18 @@ function start(host){
   if(real)host.save(b).catch(()=>msg('进度保存失败'))
   else attrs(b,{position:pos})
  }
+ function fraction27(){return paged()?pageNo/Math.max(totalPages,1):current?.ratio||0}
+ function estimate27(){
+  const a=q('#eta27');if(!a||!current)return
+  const left=Foot27.eta(current,fraction27())
+  a.textContent=left?'预计读完本书还需 '+left:'阅读满一分钟且估读达到 100 字后显示剩余时间'
+ }
  function track(){
   clearTimeout(saveTimer)
   if(!current||loading||paged())return
   const el=scroll(),span=el.scrollHeight-el.clientHeight
   current.ratio=span>0?Math.min(1,Math.max(0,el.scrollTop/span)):0
-  footer();saveTimer=setTimeout(()=>{if(current&&!loading)record(current)},240)
+  Foot27.move(current,current.ratio);footer();saveTimer=setTimeout(()=>{if(current&&!loading)record(current)},240)
  }
  function footer(){
   if(!current)return
@@ -794,7 +800,7 @@ function start(host){
   if(i<0){msg('已经是第一节');return}
   if(i>=b.chapters.length){endBook();return}
   if(current&&!loading){if(current!==b||i!==b.chapter||hit||ratio!==b.ratio)trail26();record(current)}
-  clearTimeout(saveTimer);const ticket=++epoch;loading=true
+  Foot27.tick();clearTimeout(saveTimer);const ticket=++epoch;loading=true
   const c=scroll()
   let result
   try{
@@ -812,7 +818,7 @@ function start(host){
   mark25();paper();footer()
   await insertArt(b,i,ticket)
   if(ticket!==epoch)return
-  requestAnimationFrame(()=>{if(ticket!==epoch)return;position(ratio);if(hit)findOnPage(hit);else restore24(anchor26||b.anchor24);loading=false;record(b);clock26();ahead26()})
+  requestAnimationFrame(()=>{if(ticket!==epoch)return;position(ratio);if(hit)findOnPage(hit);else restore24(anchor26||b.anchor24);loading=false;Foot27.begin(b,result.text,fraction27(),parsed(b).series,()=>auto26,()=>loading||dlg().open||mount.hidden);record(b);clock26();ahead26();estimate27()})
  }
  function endBook(){
   halt26()
@@ -822,7 +828,7 @@ function start(host){
  }
  function back(){
   trail26();halt26();device26(true);clearInterval(tick26);tick26=0;rest26=0;prefetch26=null
-  clearMarks25();mediaCache.clear();releaseMedia();plates=[]
+  Foot27.leave();clearMarks25();mediaCache.clear();releaseMedia();plates=[]
   stopFold();epoch++;clearTimeout(saveTimer);if(current)record(current);current=null;loading=false
   q('.page').hidden=false;q('.reader').hidden=true;scroll().replaceChildren();draw();autoArt()
  }
@@ -883,7 +889,7 @@ function start(host){
    start=null
    if(drag){
     if(!animation||-drag*x<Math.min(90,stride()*.22)||Math.abs(y)>Math.abs(x))return cancelDrag()
-    pageNo+=drag;drag=0;animation.play();current.ratio=cursorRatio();footer();record(current);return
+    pageNo+=drag;drag=0;animation.play();current.ratio=cursorRatio();Foot27.move(current,fraction27());footer();record(current);return
    }
    if(Math.abs(x)>55&&Math.abs(y)<Math.abs(x)*.52&&['swipe','both'].includes(state.read.flip)){touched=true;turn(x<0?1:-1)}
   },{passive:true})
@@ -1112,7 +1118,7 @@ function start(host){
     capture24(current);const toggle=state.read.illustrated!==draft.illustrated
     const r=current?.ratio||0
     draft.zones=qa('.zones select').map(x=>x.value).join(',');if(draft.flip==='none')draft.flow='scroll'
-    state.read={...draft};persist();dlg().close();if(current){rest26=0;clock26();stopFold();paper();position(r);restore24(current.anchor24);if(toggle)await open(current,current.chapter,current.ratio);else record(current);ahead26()}break
+    state.read={...draft};persist();dlg().close();if(current){rest26=0;clock26();stopFold();paper();position(r);restore24(current.anchor24);Foot27.align(current,fraction27());if(toggle)await open(current,current.chapter,current.ratio);else record(current);ahead26()}break
 
    }
    case 'resume':case 'open':{
@@ -1307,7 +1313,7 @@ function start(host){
   return true
  }
  mount.hidden=true
- window.shelf23={ready24:()=>ready,compare:volumeCompare,init:init23,refresh:refresh23,backup:export23,prepare:prepare23,tags:b=>{const p=parsed(b);return [p.series,p.label,p.sub,...read25(b).tags].join(' ')},
+ window.shelf23={series27:b=>parsed(b).series,ready24:()=>ready,compare:volumeCompare,init:init23,refresh:refresh23,backup:export23,prepare:prepare23,tags:b=>{const p=parsed(b);return [p.series,p.label,p.sub,...read25(b).tags].join(' ')},
   reading:()=>!!current&&!dlg().open&&!mount.hidden,visibility:view=>{if(view!=='shelf'){mount.hidden=true;document.body.style.overflow=before}}}
  enable25()
  const style25=document.createElement('style')
@@ -1324,7 +1330,7 @@ function start(host){
   if(e.key==='Escape'&&back23()){e.preventDefault();e.stopImmediatePropagation()}
   if(current&&!dlg().open&&['ArrowRight','ArrowLeft','PageDown','PageUp'].includes(e.key)){e.preventDefault();turn(['ArrowRight','PageDown'].includes(e.key)?1:-1)}
  },true)
- dlg().addEventListener('close',()=>{if(!dlg().open){clear25();pics25=[];chunks24=[];rows25=[];group25=[];books25=[];plate25=null;current25=null;if(!current)mediaCache.clear();scanId++;images=[];photo=null}})
+ dlg().addEventListener('close',()=>{if(current)Foot27.reset();if(!dlg().open){clear25();pics25=[];chunks24=[];rows25=[];group25=[];books25=[];plate25=null;current25=null;if(!current)mediaCache.clear();scanId++;images=[];photo=null}})
 
  let status23='all',sorting='manual'
  function enter(id){
@@ -1343,7 +1349,7 @@ function start(host){
   const recent=library.filter(b=>b.lastRead&&!b.done).sort((a,b)=>b.lastRead-a.lastRead)[0]
   const suggestions=!scope?findSeries().length:0
   const title=scope?groupLabel():'我的书架'
-  return '<div class="row between"><div class="row"><span class="seal">墨</span><b class="brand">墨页 · 2.6</b></div>'+
+  return '<div class="row between"><div class="row"><span class="seal">墨</span><b class="brand">墨页 · 2.7</b></div>'+
    '<div class="row">'+btn('hub25','藏书阁','primary')+btn('settings','外观')+btn('tools','管理')+(albumMode?btn('album','编辑合订本','primary'):btn('import','＋ 导入','primary'))+'</div></div>'+
    (arranging25?btn('drag25','拖动书籍或文件夹交换位置 · 完成','primary'):'')+'<section class="hero"><div class="row between">'+(scope?btn('scope','‹ 书架','bare'):'')+'<h1 class="grow">'+h(title)+'</h1>'+
    (!scope?btn('album','＋ 合订本','bare'):btn('sort','卷序'))+'</div>'+
@@ -1745,6 +1751,7 @@ function start(host){
  }
  function transition(dir){
   const b=current;if(!b||loading)return
+  if(dir>0&&(paged()?pageNo===totalPages-1:scroll().scrollTop+scroll().clientHeight>=scroll().scrollHeight-2))Foot27.move(b,1)
   const target=b.chapter+dir
   if(target>=0&&target<b.chapters.length)return open(b,target,dir<0?1:0,null,dir)
   const next=sequence[sequence.indexOf(b)+dir]
@@ -1756,7 +1763,7 @@ function start(host){
   const c=scroll()
   if(paged()){
    if(pageNo+dir<0||pageNo+dir>=totalPages)return transition(dir)
-   fold(dir);pageNo+=dir;c.scrollLeft=pageNo*stride();current.ratio=cursorRatio();footer();record(current);return
+   fold(dir);pageNo+=dir;c.scrollLeft=pageNo*stride();current.ratio=cursorRatio();Foot27.move(current,fraction27());footer();record(current);return
   }
   if(dir>0?c.scrollTop>=c.scrollHeight-c.clientHeight-2:c.scrollTop<2)return transition(dir)
   c.scrollTop+=dir*Math.max(24,c.clientHeight-state.read.size*state.read.line*1.5)
@@ -1793,7 +1800,7 @@ function start(host){
  setInterval(updateClock,30000)
  function remeasure(){
   if(!current||loading||lastSize===scroll().clientWidth+':'+scroll().clientHeight)return
-  clearTimeout(reflow);reflow=setTimeout(()=>{if(current&&!loading){stopFold();position(current.ratio);restore24(current.anchor24)}},80)
+  clearTimeout(reflow);reflow=setTimeout(()=>{if(current&&!loading){stopFold();position(current.ratio);restore24(current.anchor24);Foot27.align(current,fraction27())}},80)
  }
  new ResizeObserver(remeasure).observe(scroll())
 

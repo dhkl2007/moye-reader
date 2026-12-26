@@ -58,3 +58,11 @@ nav button{color:var(--ink)}nav button.active{color:var(--accent)}
 @media(max-width:760px){.cover .cover-title{font-size:18px;max-height:94px}.hero .cover .cover-title{font-size:16px;max-height:81px}}
 #toast:not(.show){visibility:hidden}
 .reader{overflow:hidden}
+
+.fp27{max-width:840px;margin:auto;--tone27:#327260;--wash27:rgba(72,138,114,.09);font-variant-numeric:tabular-nums}
+.fp27 .goal27{background:linear-gradient(125deg,#123e37,#337565);color:#fff;border-radius:20px;padding:22px;margin-bottom:18px}
+.goal27 h2{font:600 32px/1.2 serif;margin:10px 0;color:white}.goal27 progress{width:100%;accent-color:#e5c589;height:10px;border:none}.goal27 progress::-webkit-progress-bar{background:#ffffff35;border-radius:8px}.goal27 progress::-webkit-progress-value{background:#e5c589;border-radius:8px}
+.fp27 #target27,.fp27 .line27{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:14px 0;overflow-wrap:anywhere}.fp27 .line27 span{min-width:0}.fp27 .line27 small,.fp27 .line27 b{flex-shrink:0}.fp27 .line27 button,.fp27 #target27 button,.fp27 #minutes27{border-radius:10px;padding:8px 12px;background:#e4efe9;color:#163f35;border:0}.fp27 #minutes27{width:65px;margin-inline:3px}
+.fp27 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fp27 .metrics>div{background:var(--wash27);padding:12px;border-radius:12px;overflow-wrap:anywhere}.fp27 .metrics strong{display:block;font-size:18px}
+.fp27 .calendar27{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.fp27 .date27{padding:9px 0;min-width:0;border:none;border-radius:8px;font-size:14px}.fp27 .h0{background:#e9efeb;color:#52635d}.fp27 .h1{background:#c9e6d5;color:#244439}.fp27 .h2{background:#89c5a8;color:#153426}.fp27 .h3{background:#428565;color:white}.fp27 .h4{background:#17503f;color:white}
+.fp27 [aria-pressed=true]{outline:2px solid #c38c37;outline-offset:1px}.fp27 #dayDetail{padding:14px;background:var(--wash27);border-radius:12px}.fp27 .badge27{display:inline-block;font-size:13px;padding:7px 12px;margin:4px;background:var(--wash27);border-radius:20px}.fp27 .won27{background:#ffedc9;color:#6b501d}.fp27 h3{margin:20px 0 10px}.fp27 .heat-grid{margin:12px 0}

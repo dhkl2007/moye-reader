@@ -255,5 +255,69 @@ async function setup(){
   await add('a','假日');render();initShelf();tap('open');await pause();tap('reading');fill('[data-k="rest"]','5');tap('readSave');await pause()
   let now=Date.now();Date.now=()=>now;for(let i=0;i<302;i++){now+=1000;pulse()}assert(x('dialog').open&&x('dialog').textContent.includes('休息一下'))
  })
+ await run('旧版时长、闰月、年度和跨月导航',async()=>{
+  mergeStats({'2024-02-29':3661,'2024-02-28':21})
+  Foot27.render(new Date(2024,1,29),'2024-02-29')
+  assert(document.querySelectorAll('.date27').length===29&&document.querySelectorAll('.heat').length===84)
+  assert($('#dayDetail').textContent.includes('1 小时 1 分'))
+  click('[data-month="1"]');assert(document.querySelectorAll('.date27').length===31);click('[data-year="-1"]');assert($('.fp27').textContent.includes('2023 年报告'))
+ })
+ await run('跨午夜分摊与后台暂停',async()=>{
+  const b=await add('a','星河');let n=new Date(2024,11,31,23,59,57).getTime();Date.now=()=>n
+  Foot27.begin(b,'正文',0);n+=5000;Foot27.tick();Foot27.pause();n+=5000;Foot27.tick();Foot27.resume();n+=2000;Foot27.leave()
+  const log=readLog();assert(log['2024-12-31']===3&&log['2025-01-01']===4)
+ })
+ await run('闲置上限和自动阅读豁免',async()=>{
+  const b=await add('a','星河');let n=Date.now(),auto=false;Date.now=()=>n;Foot27.begin(b,'正文',0,'星河',()=>auto)
+  for(let i=0;i<26;i++){n+=5000;Foot27.tick()}assert(Object.values(readLog()).reduce((a,b)=>a+b,0)===120);auto=true;n+=5000;Foot27.tick();assert(Object.values(readLog()).reduce((a,b)=>a+b,0)===125)
+ })
+ await run('估读字数、重复翻页、阅读速度与剩余时间',async()=>{
+  const b=await add('a','星河 第1卷',{chapters:[{title:'春',text:'春'.repeat(1200)}],ratio:0,author:'甲作家'})
+  let n=Date.now();Date.now=()=>n;Foot27.begin(b,(await getTextChapter(b,0)).text,0,'星河');Foot27.move(b,.5);Foot27.move(b,.25);Foot27.move(b,.5)
+  for(let i=0;i<12;i++){n+=5000;Foot27.tick()}
+  assert(Foot27.eta(b,.5)==='1 分');Foot27.leave();renderStats()
+  const out=$('.fp27').textContent;assert(out.includes('600 字/分')&&out.includes('甲作家')&&out.includes('星河'))
+ })
+ await run('每日目标与连续七日成就',async()=>{
+  const d={};for(let i=1;i<=7;i++)d['2024-03-0'+i]=600;mergeStats(d);renderStats()
+  $('#minutes27').value='10';$('#target27').dispatchEvent(new Event('submit',{cancelable:true}));assert(Foot27.export().goal===10&&$('.fp27').textContent.includes('连续 7 天')&&$('.fp27').textContent.includes('达标 7 天'))
+ })
+ await run('弹窗暂停与阅读助手预估',async()=>{
+  await add('a','星河',{chapters:[{title:'甲',text:'春'.repeat(500)}]});render();initShelf();tap('open');await pause();tap('assistant26')
+  assert(x('#eta27').textContent.includes('一分钟'));const old=JSON.stringify(readLog());Foot27.tick(Date.now()+5500);assert(JSON.stringify(readLog())===old)
+ })
+ await run('重复恢复两种备份不累加',async()=>{
+  const b=await add('a','春');render();initShelf();let now=Date.now();Date.now=()=>now;Foot27.begin(b,'花'.repeat(1000),0);Foot27.move(b,.5);now+=5000;Foot27.tick();Foot27.leave()
+  const data=await backupData(),small=progressData();assert(small.footprints&&data.footprints)
+  for(const a of [data,small,data])await restoreBackup(jsonFile(a))
+  const rows=Object.values(Foot27.export().days);assert(rows.reduce((n,r)=>n+r['b:a'][1],0)===500&&Object.values(readLog()).reduce((a,b)=>a+b,0)===5)
+ })
+ await run('拒绝损坏统计并保留原书',async()=>{
+  await add('a','原书');render();const data=await backupData();data.books[0].title='损坏';data.footprints.days={'2026-02-31':{}};await restoreBackup(jsonFile(data));assert(books[0].title==='原书')
+ })
+ await run('实际书架入口和日历详情',async()=>{
+  await add('a','新书');render();initShelf();tap('open');await pause();tap('back');tap('stats');assert($('.fp27')&&shelf.host.hidden);click('.date27');assert($('#dayDetail').textContent.includes('-01'))
+ })
+ await run('跳转不计字数与同章回读去重',async()=>{
+  const b=await add('a','原书');Foot27.begin(b,'甲'.repeat(100),.8);Foot27.move(b,.9);Foot27.leave(false);Foot27.begin(b,'甲'.repeat(100),0);Foot27.move(b,.9);Foot27.leave()
+  assert(Foot27.export().days[dayKey()]['b:a'][1]===10)
+ })
+ await run('跨章跳转、重排和标记已读不增加字数',async()=>{
+  const a=await add('a','明天',{ratio:0,chapters:[{title:'一',text:'甲'.repeat(1200)},{title:'二',text:'乙'.repeat(1500)}]});render();initShelf();tap('open');await pause();tap('toc');fill('#jumpInput','2');tap('jump');await pause();assert(a.chapter===1);tap('reading');fill('[data-k="size"]','25');tap('readSave');await pause();tap('back')
+  assert(Object.values(Foot27.export().days).every(day=>!day['b:a']?.[1]))
+ })
+ await run('2.6 备份保留足迹与自定义目标',async()=>{
+  await add('a','花田');render();initShelf();const old=await backupData();delete old.footprints;old.activity={'2024-01-01':700}
+  renderStats();$('#minutes27').value='35';$('#target27').dispatchEvent(new Event('submit',{cancelable:true}));await restoreBackup(jsonFile(old))
+  assert(Foot27.export().goal===35&&readLog()['2024-01-01']===700)
+ })
+ await run('跨年年度报告与作者排序',async()=>{
+  const x=await add('a','北风',{author:'甲'}),y=await add('b','南风',{author:'乙'});let now=new Date(2025,0,1,12).getTime();Date.now=()=>now
+  for(const b of [x,y,y]){Foot27.begin(b,'字',0,b.title);now+=5000;Foot27.leave()}
+  Foot27.render(new Date(2025,1,1));const text=$('.fp27').textContent;assert(text.indexOf('1　乙')>=0&&text.indexOf('2　甲')>=0);click('[data-year="-1"]');assert(!$('.fp27').textContent.includes('1　乙'))
+ })
+ await run('暂停时弹窗不得累计',async()=>{
+  const b=await add('a','测试');let now=Date.now();Date.now=()=>now;Foot27.begin(b,'字',0,'测试',()=>false,()=>true);now+=4500;Foot27.pause();assert(!Object.keys(readLog()).length)
+ })
  console.log({passes,failed});process.exitCode=failed?1:0
 })();

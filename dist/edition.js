@@ -96,31 +96,157 @@ function mergeStats(data){
  for(const [key,n] of Object.entries(data))if(/^\d{4}-\d\d-\d\d$/.test(key)&&Number.isFinite(n))log[key]=Math.max(log[key]||0,Math.min(86400,n));
  try{localStorage.setItem(logKey,JSON.stringify(log))}catch{}
 }
-let lastTick=Date.now(),lastAction=lastTick;
-function readingPulse(){
- const now=Date.now(),seconds=(now-lastTick)/1000;lastTick=now;
- if((!active&&!window.shelf23?.reading?.())||document.hidden||$('#dialog').open||seconds<=0||seconds>15||(!voice&&now-lastAction>120000))return;
- const k=dayKey(),log=readLog();log[k]=Math.min(86400,(log[k]||0)+seconds);
- try{localStorage.setItem(logKey,JSON.stringify(log))}catch{}
-}
-setInterval(readingPulse,5000);
-for(const evt of ['pointerdown','keydown','scroll','visibilitychange'])document.addEventListener(evt,()=>{
- if(Date.now()-lastAction>120000||evt==='visibilitychange')lastTick=Date.now();
- lastAction=Date.now();
-},{capture:true,passive:true});
-function renderStats(){
- const log=readLog(),days=Object.keys(log).filter(k=>log[k]>=1).sort(),today=dayKey(),total=days.reduce((n,k)=>n+log[k],0);
- const duration=n=>n<60?Math.floor(n)+' 秒':n<3600?Math.floor(n/60)+' 分':Math.floor(n/3600)+' 小时 '+Math.floor(n%3600/60)+' 分';
- let cells='';
- for(let i=83;i>=0;i--){
-  const d=new Date();d.setDate(d.getDate()-i);const key=dayKey(d),n=log[key]||0;
-  cells+='<button data-day="'+key+'" class="heat h'+(n<1?0:n<600?1:n<1800?2:n<3600?3:4)+'" title="'+key+' · '+duration(n)+'" aria-label="'+key+' '+duration(n)+'"></button>';
+const Foot27=(()=>{
+ const key='moye-footprints-27',empty=()=>({days:{},catalog:{},goal:30})
+ const validDate=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&Number.isFinite(Date.parse(k))&&dayKey(new Date(k+'T12:00:00'))===k
+ const clean=(o,base)=>{
+  if(!o||typeof o!=='object'||!o.catalog||typeof o.catalog!=='object'||Array.isArray(o.catalog)||!o.days||typeof o.days!=='object'||Array.isArray(o.days)||!Number.isInteger(o.goal)||o.goal<1||o.goal>720)throw Error('阅读统计数据异常')
+  const out=base||empty();out.goal=o.goal
+  for(const [id,b] of Object.entries(o.catalog)){
+   if(!id.startsWith('b:')||id.length>350||!b||['title','author','series'].some(k=>typeof b[k]!=='string'))throw Error('统计书目异常')
+   out.catalog[id]={title:b.title.slice(0,300),author:b.author.slice(0,160),series:b.series.slice(0,200)}
+  }
+  for(const [d,rows] of Object.entries(o.days)){
+   if(!validDate(d)||!rows||Array.isArray(rows)||typeof rows!=='object')throw Error('统计日期异常')
+   const day=out.days[d]??={}
+   for(const [id,a] of Object.entries(rows)){
+    if(!Object.hasOwn(out.catalog,id)||!Array.isArray(a)||a.length!==3||a.some(x=>!Number.isFinite(x)||x<0)||a[0]>86400||a[1]>1e9||a[2]>86400)throw Error('统计条目异常')
+    day[id]=a.map((x,i)=>Math.max(day[id]?.[i]||0,x))
+   }
+  }
+  return out
  }
- $('#main').innerHTML=heading('阅读足迹','从本次升级开始，在本机记录。')+
- '<div class="settings-panel stats"><div class="metrics">'+[['今日阅读',duration(log[today]||0)],['累计阅读',duration(total)],['阅读天数',days.length+' 天'],['读完书籍',books.filter(b=>b.done).length+' 本']].map(([t,n])=>'<div>'+t+'<strong>'+n+'</strong></div>').join('')+'</div><h3>近 12 周</h3><div class="heat-grid">'+cells+'</div><div class="legend">少 <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> 多</div><p id="dayDetail"></p><p class="hint">点击格子查看日期和时长。仅统计前台阅读时间，打开弹窗或两分钟无操作后暂停计时，连续朗读除外。</p></div>';
- const show=k=>$('#dayDetail').textContent=k+'　'+duration(log[k]||0);
- show(today);$('.heat-grid').onclick=e=>{if(e.target.dataset.day)show(e.target.dataset.day)};
-}
+ let data=empty(),dirty=false,warning=false
+ try{const raw=localStorage.getItem(key);if(raw)data=clean(JSON.parse(raw))}catch{warning=true}
+ let run=null,high=new Map(),last=Date.now(),action=last,paused=false
+ function save(){
+  if(!dirty)return
+  try{localStorage.setItem(key,JSON.stringify(data));dirty=false;warning=false}catch{warning=true}
+ }
+ function row(d){const day=data.days[d]??={};dirty=true;return day[run.id]??=[0,0,0]}
+ function tick(now=Date.now(),closing=false){
+  const from=last;last=now
+  if(!run||paused||((!closing&&document.hidden)||$('#dialog').open||run.blocked())||now<=from||now-from>15000)return
+  const until=run.auto()||voice?now:Math.min(now,action+120000)
+  if(until<=from)return
+  const log=readLog()
+  for(let at=from;at<until;){
+   const date=new Date(at),k=dayKey(date),end=Math.min(until,new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime())
+   if(end<=at)break
+   const seconds=(end-at)/1000,a=row(k)
+   a[0]=Math.min(86400,a[0]+seconds)
+   if(run.size&&!voice)a[2]=Math.min(86400,a[2]+seconds)
+   log[k]=Math.min(86400,(+log[k]||0)+seconds);at=end
+  }
+  try{localStorage.setItem(logKey,JSON.stringify(log))}catch{warning=true}
+ }
+ function begin(b,text,ratio,series='',auto=()=>false,blocked=()=>false){
+  tick()
+  const id='b:'+b.id,k=id+'\0'+b.chapter
+  const size=typeof text==='string'?text.replace(/\s|[\uDC00-\uDFFF]/g,'').length:0
+  data.catalog[id]={title:String(b.title||'').slice(0,300),author:String(b.author||'').slice(0,160),series:String(series||b.title||'').slice(0,200)}
+  run={b,id,k,size,auto,blocked}
+  high.set(k,Math.max(high.get(k)||0,ratio||0));action=last=Date.now()
+ }
+ function move(b,ratio,skip=false){
+  if(!run||b!==run.b||run.k!==run.id+'\0'+b.chapter||!Number.isFinite(ratio))return
+  const old=high.get(run.k)||0,next=Math.min(1,Math.max(0,ratio))
+  if(next<=old)return
+  high.set(run.k,next)
+  if(skip||paused||document.hidden||!run.size||voice||run.blocked()||$('#dialog').open)return
+  const amount=Math.floor(run.size*next)-Math.floor(run.size*old)
+  if(amount>0)row(dayKey())[1]+=amount
+ }
+ function leave(clear=true){tick();run=null;if(clear)high.clear();save()}
+ function reset(){last=action=Date.now()}
+ function pause(){if(!paused)tick(Date.now(),true);paused=true;save()}
+ function resume(){paused=false;reset()}
+ for(const evt of ['pointerdown','keydown','wheel'])document.addEventListener(evt,()=>{if(Date.now()-action>120000&&!run?.auto())tick();action=Date.now()},{capture:true,passive:true})
+ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume())
+ window.addEventListener('pagehide',pause);window.addEventListener('pageshow',resume)
+ const speeds=()=>{let words=0,seconds=0;for(const day of Object.values(data.days))for(const a of Object.values(day)){words+=a[1];seconds+=a[2]}return {words,seconds,speed:seconds>=60&&words>=100?words*60/seconds:0}}
+ function align(b,ratio){
+  if(run?.b===b&&Number.isFinite(ratio))high.set(run.k,Math.max(high.get(run.k)||0,Math.min(1,ratio)))
+ }
+ const lengths=new WeakMap()
+ function eta(b,progress,speed=speeds().speed){
+  if(!speed||!b||b.done||!Number.isFinite(progress))return ''
+  if(!lengths.has(b.chapters)){
+   let sum=0;const ends=[]
+   for(const c of b.chapters){const n=c.length??c.text?.length;if(!Number.isFinite(n)){sum=0;break}sum+=n;ends.push(sum)}
+   lengths.set(b.chapters,sum?ends:null)
+  }
+  const ends=lengths.get(b.chapters)
+  if(!ends)return ''
+  const start=ends[b.chapter-1]||0,remain=ends.at(-1)-start-(ends[b.chapter]-start)*progress
+  return remain>0?duration(Math.ceil(remain/speed)*60):''
+ }
+ function duration(s){return s<60?Math.floor(s)+' 秒':s<3600?Math.floor(s/60)+' 分':Math.floor(s/3600)+' 小时 '+Math.floor(s%3600/60)+' 分'}
+ const sum=(arr,f=x=>x)=>arr.reduce((s,x)=>s+f(x),0)
+ function stats(keys){
+  const authors=new Map(),series=new Map(),titles=new Set();let words=0,seconds=0
+  for(const k of keys)for(const [id,a] of Object.entries(data.days[k]||{})){
+   const b=data.catalog[id];words+=a[1];seconds+=a[2]
+   if(!a[0])continue
+   titles.add(id)
+   if(b.author&&!['本地导入','未知','佚名'].includes(b.author))authors.set(b.author,(authors.get(b.author)||0)+a[0])
+   if(b.series)series.set(b.series,(series.get(b.series)||0)+a[0])
+  }
+  return {words,speed:seconds>=60&&words>=100?words*60/seconds:0,titles:titles.size,authors,series}
+ }
+ const shift=(date,n)=>new Date(date.getFullYear(),date.getMonth(),date.getDate()+n,12)
+ function render(month=new Date(),picked=dayKey()){
+  const now=new Date(),today=dayKey(now),mon=dayKey(month).slice(0,7),year=mon.slice(0,4)
+  const log=readLog(),days=[...new Set([...Object.keys(log),...Object.keys(data.days)])].filter(k=>validDate(k)&&(log[k]>=1||Object.values(data.days[k]||{}).some(x=>x[1]>0))).sort(),week=dayKey(shift(now,-((now.getDay()+6)%7)))
+  const total=keys=>sum(keys,k=>log[k]||0),weekKeys=days.filter(k=>k>=week&&k<=today),monthKeys=days.filter(k=>k.startsWith(mon))
+  const annual=days.filter(k=>k.startsWith(year)),report=stats(annual),all=speeds()
+  const count=n=>Math.round(n).toLocaleString('zh-CN'),rate=n=>n?count(n)+' 字/分':'样本不足'
+  const metrics=rows=>'<div class="metrics">'+rows.map(([a,b])=>'<div>'+a+'<strong>'+b+'</strong></div>').join('')+'</div>'
+  const rank=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,t],i)=>'<div class="line27"><span>'+(i+1)+'　'+esc(k)+'</span><b>'+duration(t)+'</b></div>').join('')||'<small>暂无可归属的记录</small>'
+  let streak=0,best=0,prev=''
+  for(const k of days){streak=dayKey(shift(new Date(k+'T12:00:00'),-1))===prev?streak+1:1;best=Math.max(best,streak);prev=k}
+  const goal=data.goal,achieved=days.filter(k=>log[k]>=goal*60).length
+  const heat=(date,label='',cls='heat')=>{const k=dayKey(date),n=log[k]||0;return '<button data-day="'+k+'" class="'+cls+' h'+(n<1?0:n<600?1:n<1800?2:n<3600?3:4)+'" aria-label="'+k+' '+duration(n)+'" title="'+k+' · '+duration(n)+'">'+label+'</button>'}
+  const first=new Date(month.getFullYear(),month.getMonth(),1,12),lastDay=new Date(month.getFullYear(),month.getMonth()+1,0).getDate()
+  const calendar=[...'一二三四五六日'].map(t=>'<small>'+t+'</small>').join('')+'<i></i>'.repeat((first.getDay()+6)%7)+Array.from({length:lastDay},(_,i)=>heat(shift(first,i),i+1,'date27')).join('')
+  const recent=books.filter(b=>b.lastRead&&!b.done).sort((a,b)=>b.lastRead-a.lastRead)[0],remaining=eta(recent,recent?.ratio||0,all.speed)
+  const badges=[[days.length>=1,'初次翻阅'],[best>=7,'连续七天'],[achieved>=30,'达标三十天'],[all.words>=100000,'十万字'],[total(days)>=360000,'百小时']]
+  const peak=annual.filter(k=>log[k]>=1).sort((a,b)=>log[b]-log[a])[0]
+  $('#main').innerHTML=heading('阅读足迹','按本地日期统计 · 点击日期查看书目')+'<div class="settings-panel stats fp27">'+
+   (warning?'<p>统计存储异常，请及时导出备份。</p>':'')+
+   '<section class="goal27"><small>今日阅读　/　目标 '+goal+' 分钟</small><h2>'+duration(log[today]||0)+'</h2><progress max="'+goal*60+'" value="'+(log[today]||0)+'"></progress><form id="target27"><label>每日目标 <input id="minutes27" type="number" min="1" max="720" required value="'+goal+'"> 分钟</label><button>保存</button></form></section>'+
+   metrics([['本周 · 周一起',duration(total(weekKeys))],['本月',duration(total(days.filter(k=>k.startsWith(today.slice(0,7)))))],['累计阅读',duration(total(days))],['阅读天数',days.length+' 天'],['累计估读',count(all.words)+' 字'],['平均速度',rate(all.speed)]])+
+   (recent?'<p class="hint">《'+esc(recent.title)+'》　'+(remaining?'预计还需 '+remaining:'暂无足够数据估算剩余时间')+'</p>':'')+
+   '<h3>近 12 周</h3><div class="heat-grid">'+Array.from({length:84},(_,i)=>heat(shift(now,i-83))).join('')+'</div><div class="legend">少 <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> 多</div>'+
+   '<div class="line27"><button data-month="-1">上月</button><b>'+mon+'</b><button data-month="1">下月</button><button data-month="0">今天</button></div><div class="calendar27">'+calendar+'</div><p>本月合计 '+duration(total(monthKeys))+' · '+monthKeys.length+' 天</p><div id="dayDetail"></div>'+
+   '<h3>阅读成就</h3><p>最长连续 '+best+' 天 · 按当前目标达标 '+achieved+' 天</p>'+badges.map(([ok,name])=>'<span class="badge27 '+(ok?'won27':'')+'">'+(ok?'✓ ':'○ ')+name+'</span>').join('')+
+   '<div class="line27"><button data-year="-1">上年</button><h3>'+year+' 年报告</h3><button data-year="1">下年</button></div>'+
+   metrics([['年度阅读',duration(total(annual))],['活跃天数',annual.length+' 天'],['翻阅书籍',report.titles+' 本'],['年度估读',count(report.words)+' 字'],['年度速度',rate(report.speed)],['日均 · 活跃日',duration(total(annual)/Math.max(annual.length,1))]])+
+   (peak?'<p>阅读最久的一天　'+peak+' · '+duration(log[peak])+'</p>':'')+'<h3>常读作者 · 按年度时长</h3>'+rank(report.authors)+'<h3>常读系列 · 按年度时长</h3>'+rank(report.series)+
+   '<p class="hint">时长仅记录前台阅读，弹窗和闲置两分钟后暂停，自动阅读与朗读除外。旧版仅有每日时长。字数按正文前进比例估算，朗读、原版图文和跳转不计字数。阅读满一分钟且估读达到 100 字后显示平均速度。阅读记录仅保存在本机和你导出的备份中。</p></div>'
+  const box=$('.fp27')
+  function show(k){
+   box.querySelectorAll('[data-day]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.day===k)))
+   const rows=Object.entries(data.days[k]||{}).sort((a,b)=>b[1][0]-a[1][0])
+   $('#dayDetail').innerHTML='<b>'+k+' · '+duration(log[k]||0)+' · '+count(stats([k]).words)+' 字</b>'+rows.map(([id,a])=>'<div class="line27"><span>'+esc(data.catalog[id].title)+'</span><small>'+duration(a[0])+' · '+count(a[1])+' 字</small></div>').join('')
+  }
+  show(picked)
+  box.onclick=e=>{
+   const a=e.target.dataset
+   if(a.day)show(a.day)
+   if(a.month!==undefined||a.year!==undefined){
+    const d=a.month==='0'?now:new Date(+year+(+a.year||0),month.getMonth()+(+a.month||0),1,12)
+    if(d.getFullYear()<1900||d.getFullYear()>2100)return
+    render(d,dayKey(d))
+   }
+  }
+  $('#target27').onsubmit=e=>{e.preventDefault();const n=+$('#minutes27').value;if(!Number.isInteger(n)||n<1||n>720)return;data.goal=n;dirty=true;save();render(month,picked)}
+ }
+ return {begin,move,align,leave,tick,save,reset,pause,resume,render,eta,export(){tick();save();return JSON.parse(JSON.stringify(data))},prepare(o){if(o===undefined)return;const next=clean(o,JSON.parse(JSON.stringify(data)));return ()=>{data=next;dirty=true;save()}}}
+})()
+function readingPulse(){Foot27.tick();Foot27.save()}
+setInterval(readingPulse,5000)
+function renderStats(){Foot27.render()}
 let voice=null,serial=0,voicePending=false,voiceEpoch=0;
 function stopVoice(){
  voiceEpoch++;voicePending=false;

@@ -1,7 +1,7 @@
 'use strict';
 // Recover progress independently from book contents. A new import can be matched by original file ID.
 function progressData(){
- return {format:'moye-progress-v2',exportedAt:new Date().toISOString(),groups,activity:readLog(),
+ return {format:'moye-progress-v2',exportedAt:new Date().toISOString(),groups,activity:readLog(),footprints:Foot27.export(),
   books:checkedRows(books).map(b=>({...readingState(b),count:b.chapters.length}))};
 }
 async function exportProgress(){
@@ -35,14 +35,14 @@ async function restoreProgress(data){
     lastRead:Number.isFinite(state.lastRead)?state.lastRead:0,readerMode:b.original&&state.readerMode==='original'?'original':'text',
     richPosition:b.original?validRichPosition(state.richPosition):undefined});
  }
- const merged=prepareGroupRestore(data,updates);const extra=await window.shelf23?.prepare(data,merged,updates);
+ const finish27=Foot27.prepare(data.footprints);const merged=prepareGroupRestore(data,updates);const extra=await window.shelf23?.prepare(data,merged,updates);
  await new Promise((ok,bad)=>{
   const tx=db.transaction(extra?['readingState','groups','appearance']:['readingState','groups'],'readwrite');
   tx.oncomplete=ok;tx.onabort=()=>bad(tx.error);
   if(extra)extra.write(tx);for(const b of updates)tx.objectStore('readingState').put(readingState(b));
   for(const g of merged)tx.objectStore('groups').put(g);
  });
- extra?.commit();shelfHistory=[];groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';query='';sort='manual';filter='all';view='shelf';render();
+ finish27?.();extra?.commit();shelfHistory=[];groups=merged;mergeStats(data.activity);books=await readBooks();selectedGroup='all';query='';sort='manual';filter='all';view='shelf';render();
  const missing=data.books.length-updates.length;
  modal('进度已恢复','<p>已匹配 '+updates.length+' 本书。</p>'+(missing?'<p>另有 '+missing+' 本未匹配，请先导入相同的原文件，再恢复这份进度备份。</p>':''));
 }
