@@ -1,0 +1,15 @@
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*password*
+.env
+.env.*
+*.apk
+*.idsig
+node_modules/
+build/
+outputs/
+local.properties
+.openai/
