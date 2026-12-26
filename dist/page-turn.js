@@ -20,7 +20,7 @@ async function pageTurn(direction){
    if(direction>0){book.done=true;book.ratio=1;await saveState(book);toast('已经到全书末页')}else toast('已经是第一页');return;
   }
   stopVoice();const sheet=makeSheet(direction);saveProgress();await turnMotion($('#readingContent'),direction,false);if(!current())return;
-  if(boundary){book.chapter+=direction;book.ratio=direction<0?1:0;await loadChapter(book.ratio)}
+  if(boundary){await loadChapter(direction<0?1:0,book.chapter+direction)}
   else{const line=parseFloat(getComputedStyle($('#readingContent')).lineHeight)||42;scroller.scrollTop=Math.max(0,Math.min(max,top+direction*Math.max(80,scroller.clientHeight-Math.min(line*2,scroller.clientHeight*.2))));}
   if(!current())return;saveProgress();if(sheet)await flipSheet(sheet,direction);else await turnMotion($('#readingContent'),direction,true);
  }catch(error){if(current())toast(error.message||'翻页未完成，请重试')}finally{if(current()){turnBusy=false;document.querySelector('.paper-sheet')?.remove()}}

@@ -362,7 +362,7 @@ function start(host){
   if(scope)state.by[key(scope)]={...s};else state.style={...s}
   persist();draw()
  }
- let auto26=false,tick26=0,carry26=0,elapsed26=0,rest26=0,last26=0,prefetch26=null,return26=false
+ let auto26=false,tick26=0,carry26=0,elapsed26=0,rest26=0,last26=0,return26=false
  const spreads26=()=>paged()&&state.read.dual&&scroll().clientWidth>=600&&scroll().clientWidth>scroll().clientHeight
  function device26(exit=false){
   const r=state.read,on=!exit&&!!current&&!document.hidden
@@ -411,13 +411,12 @@ function start(host){
  window.moyeResume26=()=>{Foot27.resume();if(current){device26();clock26()}}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend26();else if(current)window.moyeResume26()})
  function ahead26(){
-  prefetch26=null
+  ReaderCore.ahead(null)
   if(!current||!real||!state.read.preload||getStyle().lite)return
   const i=current.chapter+1,b=i<current.chapters.length?current:state.read.continuous&&sequence[sequence.indexOf(current)+1]
   if(!b)return
   const index=b===current?i:0
-  const item={b,index}
-  item.promise=Promise.resolve().then(()=>host.text(b,index)).catch(()=>null);prefetch26=item
+  ReaderCore.ahead(b,index)
  }
  function trail26(){
   if(!current||loading||return26)return
@@ -665,7 +664,7 @@ function start(host){
   }finally{importing=false}
  }
 
- let epoch=0,loading=false,sequence=[],lastWidth=0
+ let loading=false,sequence=[],lastWidth=0
  const scroll=()=>q('.chapter')
  function record(b){
   capture24(b)
@@ -714,16 +713,16 @@ function start(host){
   if(!state.read.illustrated){mediaCache.clear();return}
   if(!(/epub/i.test(b.format)||b.gallery))return
   const rows=await mediaFor(b)
-  if(ticket!==epoch)return
+  if(!ReaderCore.live(ticket))return
   const candidates=rows.filter(it=>it.chapter===i&&it.href)
   const c=scroll(),ps=[...c.querySelectorAll('p')]
   let limit=0
   for(const it of candidates){
    const n=plates.length
-   if(ticket!==epoch)return
+   if(!ReaderCore.live(ticket))return
    try{
     const blob=await it.blob()
-    if(ticket!==epoch)return
+    if(!ReaderCore.live(ticket))return
     if((limit+=blob.size)>32*1024*1024){msg('本节图片过大，剩余插图请用原书图文模式查看');break}
     const img=document.createElement('img'),url=URL.createObjectURL(blob)
     mediaUrls.add(url);img.src=url;img.alt='插图 '+(n+1);img.decoding='async';img.loading='lazy'
@@ -800,25 +799,23 @@ function start(host){
   if(i<0){msg('已经是第一节');return}
   if(i>=b.chapters.length){endBook();return}
   if(current&&!loading){if(current!==b||i!==b.chapter||hit||ratio!==b.ratio)trail26();record(current)}
-  Foot27.tick();clearTimeout(saveTimer);const ticket=++epoch;loading=true
+  Foot27.tick();clearTimeout(saveTimer);const ticket=ReaderCore.request('volume',b,i);loading=true
   const c=scroll()
   let result
   try{
-   const cached=prefetch26;prefetch26=null
-   if(cached?.b===b&&cached.index===i)result=await cached.promise
-   if(!result)result=real?await host.text(b,i):b.chapters[i]
-  }catch(e){if(ticket===epoch){loading=false;halt26();msg('无法读取本章，已保留原进度')}return}
-  if(ticket!==epoch)return
+   result=await ReaderCore.load(ticket)
+  }catch(e){if(ReaderCore.live(ticket)){loading=false;halt26();msg('无法读取本章，已保留原进度')}return}
+  if(!ReaderCore.live(ticket))return
   stopFold();if(direction&&current)fold(direction)
   if(finish){finish.done=true;finish.ratio=1;record(finish)}
-  selection25='';selectedRow25=-1;current=b;b.chapter=i;b.ratio=ratio;b.lastRead=Date.now()
+  selection25='';selectedRow25=-1;current=b;ReaderCore.commit(ticket,ratio)
   q('.page').hidden=true;q('.reader').hidden=false;q('.rail').hidden=true
-  c.innerHTML='<h2>'+h(result.title||b.chapters[i].title)+'</h2>'+String(result.text||'').split(/\r?\n/).filter(x=>x.trim()).map(x=>'<p>'+h(x.trim())+'</p>').join('')+'<div class="row between" style="margin:25px 0">'+btn('prev','上一节')+btn('next',i+1===b.chapters.length?'读完此书':'下一节')+'</div>'
+  c.innerHTML='<h2>'+h(result.title||b.chapters[i].title)+'</h2>'+chapterHTML(result)+'<div class="row between" style="margin:25px 0">'+btn('prev','上一节')+btn('next',i+1===b.chapters.length?'读完此书':'下一节')+'</div>'
   if(read25(b).status==='未读'&&!b.done){record25(b).status='在读';persist()}
   mark25();paper();footer()
   await insertArt(b,i,ticket)
-  if(ticket!==epoch)return
-  requestAnimationFrame(()=>{if(ticket!==epoch)return;position(ratio);if(hit)findOnPage(hit);else restore24(anchor26||b.anchor24);loading=false;Foot27.begin(b,result.text,fraction27(),parsed(b).series,()=>auto26,()=>loading||dlg().open||mount.hidden);record(b);clock26();ahead26();estimate27()})
+  if(!ReaderCore.live(ticket))return
+  requestAnimationFrame(()=>{if(!ReaderCore.live(ticket))return;position(ratio);if(hit)findOnPage(hit);else restore24(anchor26||b.anchor24);loading=false;ReaderCore.begin(b,result.text,fraction27(),()=>auto26,()=>loading||dlg().open||mount.hidden);record(b);clock26();ahead26();estimate27()})
  }
  function endBook(){
   halt26()
@@ -827,9 +824,9 @@ function start(host){
   panel('读到末尾了','<p>'+h(b.title)+'</p>'+(next?'<p class="dim">下一本 · '+h(next.title)+'</p>'+btn('continue','标为读完并继续下一本','primary'):'')+btn('done','标为读完并返回书架')+btn('back','返回书架'))
  }
  function back(){
-  trail26();halt26();device26(true);clearInterval(tick26);tick26=0;rest26=0;prefetch26=null
-  Foot27.leave();clearMarks25();mediaCache.clear();releaseMedia();plates=[]
-  stopFold();epoch++;clearTimeout(saveTimer);if(current)record(current);current=null;loading=false
+  trail26();halt26();device26(true);clearInterval(tick26);tick26=0;rest26=0;sequence=[]
+  ReaderCore.release();clearMarks25();mediaCache.clear();releaseMedia();plates=[]
+  stopFold();clearTimeout(saveTimer);if(current)record(current);current=null;loading=false
   q('.page').hidden=false;q('.reader').hidden=true;scroll().replaceChildren();draw();autoArt()
  }
 
@@ -1302,7 +1299,7 @@ function start(host){
   if(mount.hidden||document.getElementById('dialog')?.open)return false
   if(auto26&&!dlg().open){halt26();q('.rail').hidden=false;return true}
   if(arranging25&&!dlg().open){arranging25=false;draw();return true}
-  if(loading){epoch++;loading=false}
+  if(loading){ReaderCore.cancel();loading=false}
   const zoom=qa('dialog[open]').find(x=>x!==dlg())
   if(zoom)zoom.close()
   else if(dlg().open){scanId++;dlg().close()}

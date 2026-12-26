@@ -319,5 +319,41 @@ async function setup(){
  await run('暂停时弹窗不得累计',async()=>{
   const b=await add('a','测试');let now=Date.now();Date.now=()=>now;Foot27.begin(b,'字',0,'测试',()=>false,()=>true);now+=4500;Foot27.pause();assert(!Object.keys(readLog()).length)
  })
+ await run('慢章节加载失败保留上一次正文和进度',async()=>{
+  const b=await add('a','书',{chapters:[{title:'一',text:'起点'},{title:'二',text:'中间'},{title:'三',text:'末段'}]})
+  render();initShelf();await openBook(b.id);const old=getTextChapter;getTextChapter=async(x,i)=>{if(i===2)throw Error('测试失败');return old(x,i)}
+  await goChapter(2);await pause();assert(active.chapter===0&&$('#readingContent').textContent.includes('起点'));closeReader();await pause();assert((await readBooks())[0].chapter===0)
+ })
+ await run('旧请求晚到不能覆盖新位置',async()=>{
+  const b=await add('a','书',{chapters:[0,1,2,3].map(i=>({title:'章'+i,text:'内容'+i}))})
+  render();initShelf();await openBook('a');let release;const old=getTextChapter;getTextChapter=(x,i)=>i===2?new Promise(resolve=>release=resolve):old(x,i)
+  const stale=goChapter(2);await goChapter(3);release({title:'二',text:'迟到'});await stale;assert(b.chapter===3&&$('#readingContent').textContent.includes('内容3'));closeReader();await pause();assert((await readBooks())[0].chapter===3)
+ })
+ await run('退出时取消尚未提交的切章',async()=>{
+  const b=await add('a','书',{chapters:[0,1,2].map(i=>({title:'章'+i,text:'内容'+i}))})
+  render();initShelf();await openBook(b.id);let release;const old=getTextChapter;getTextChapter=(x,i)=>i===2?new Promise(resolve=>release=resolve):old(x,i)
+  const pending=goChapter(2);closeReader();release({title:'三',text:'迟到'});await pending;await pause();assert(!active&&!$('#readingContent').textContent&&(await readBooks())[0].chapter===0)
+ })
+ await run('缓存区分同 ID 的不同正文版本',async()=>{
+  const a=await tmp('same'),b=await tmp('same');await dbOp('readwrite',s=>s.put({bookId:b.textKey,index:0,text:'替换版'}),'textChapters')
+  assert((await getTextChapter(a,0)).text==='更新正文');assert((await getTextChapter(b,0)).text==='替换版')
+ })
+ await run('超长章节不驻留在正文和排版缓存中',async()=>{
+  const b=await add('a','书',{chapters:[{title:'章',text:'字'.repeat(270000)}]});const c=await getTextChapter(b,0)
+  assert(chapterHTML(c).length>270000&&textCache.size===0&&chapterHTMLCache.size===0)
+ })
+ await run('两个阅读器退出后释放正文和格式缓存',async()=>{
+  await add('a','书');render();initShelf();tap('open');await pause();assert(textCache.size&&chapterHTMLCache.size);tap('back');assert(!textCache.size&&!chapterHTMLCache.size)
+  await openBook('a');assert(textCache.size&&chapterHTMLCache.size);closeReader();assert(!textCache.size&&!chapterHTMLCache.size&&!$('#readingContent').textContent)
+ })
+ await run('新版跨卷读取失败保留当前卷和未读标记',async()=>{
+  const b=await add('a','旅途 第1卷');await add('b','旅途 第2卷');const old=getTextChapter;getTextChapter=async(x,i)=>{if(x.id==='b')throw Error('失败');return old(x,i)}
+  render();initShelf();[...shelf.querySelectorAll('.open')].find(el=>el.title===b.title).click();await pause();tap('next');await pause();assert(!b.done&&x('#nowVol').textContent==='第1卷');tap('back')
+ })
+ await run('原书图文和正文请求互斥',async()=>{
+  const b=await add('a','双模式');const old=ReaderCore.request('classic',b,0),next=ReaderCore.request('original',b,0)
+  assert(!ReaderCore.commit(old,.92)&&b.ratio===.3);stopRich();assert(!ReaderCore.live(next))
+  const live=ReaderCore.request('volume',b,0);stopRich();assert(ReaderCore.live(live));ReaderCore.release()
+ })
  console.log({passes,failed});process.exitCode=failed?1:0
 })();

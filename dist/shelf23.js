@@ -62,7 +62,7 @@ async function purgeBook(id){
 function host23(){
  return {
   inShelf:()=>view==="shelf",isReading:()=>!!active,books:()=>books,groups:()=>sortedGroups(),folder:()=>currentFolder(),hiddenBooks:()=>recycled,
-  text:(b,i)=>getTextChapter(b,i),save:async b=>{if(books.includes(b))await saveState(b)},
+  text:(b,i)=>getTextChapter(b,i),save:b=>ReaderCore.save(b),
   native:b=>openBook(b.id),recycle:recycleBook,purge:purgeBook,undo:undoShelf,
   undoCount:()=>shelfHistory.length,
   async order(ids){await writeShelfChanges([],ids.map((id,i)=>({...books.find(b=>b.id===id),shelfOrder:i})));sort='manual';render()},
