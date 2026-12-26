@@ -108,10 +108,11 @@ public final class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                boolean imageOnly = params.getAcceptTypes() != null && params.getAcceptTypes().length == 1 && "image/*".equals(params.getAcceptTypes()[0]);
+                intent.setType(imageOnly ? "image/*" : "*/*");
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivityForResult(Intent.createChooser(intent, "选择书籍或备份文件"), PICK_FILES); }
+                try { startActivityForResult(Intent.createChooser(intent, imageOnly ? "选择封面或背景图片" : "选择书籍或备份文件"), PICK_FILES); }
                 catch (Exception e) { fileCallback.onReceiveValue(null); fileCallback=null; message("未找到文件选择器"); }
                 return true;
             }
@@ -182,7 +183,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
-        webView.evaluateJavascript("(()=>{const d=document.querySelector('#dialog');if(d&&d.open){d.close();return 'handled'}const r=document.querySelector('#reader');if(r&&!r.hidden){closeReader();return 'handled'}if(typeof currentFolder==='function'&&view==='shelf'&&currentFolder()){enterFolder('');return 'handled'}return 'exit'})()", result -> {if("\"exit\"".equals(result))finish();});
+        webView.evaluateJavascript("(()=>{if(window.moyeVolumeBack?.())return 'handled';const d=document.querySelector('#dialog');if(d&&d.open){d.close();return 'handled'}const r=document.querySelector('#reader');if(r&&!r.hidden){closeReader();return 'handled'}if(typeof currentFolder==='function'&&view==='shelf'&&currentFolder()){enterFolder('');return 'handled'}return 'exit'})()", result -> {if("\"exit\"".equals(result))finish();});
     }
     @Override protected void onPause(){narrator.stop();webView.evaluateJavascript("window.stopVoice?.();if(typeof saveProgress==='function')saveProgress();",null);webView.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(webView!=null)webView.onResume();}
