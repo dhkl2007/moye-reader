@@ -30,7 +30,7 @@ async function restoreProgress(data){
    return {chapter:idx,ratio:offset-idx};
   };
   const marks=(Array.isArray(state.marks)?state.marks:[]).filter(m=>Number.isFinite(m?.time)).map(m=>({...pos(m),time:m.time,rich:b.original?validRichPosition(m.rich):undefined}));
-  updates.push({...b,...pos(state),marks,done:!!state.done,groupId:typeof state.groupId==='string'?state.groupId:'',
+  updates.push({...b,shelfOrder:Number.isSafeInteger(state.shelfOrder)?state.shelfOrder:b.shelfOrder,...pos(state),marks,done:!!state.done,groupId:typeof state.groupId==='string'?state.groupId:'',
     lastRead:Number.isFinite(state.lastRead)?state.lastRead:0,readerMode:b.original&&state.readerMode==='original'?'original':'text',
     richPosition:b.original?validRichPosition(state.richPosition):undefined});
  }
